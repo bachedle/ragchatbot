@@ -1,10 +1,10 @@
 # State
 
 ## Milestone
-M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2094`. Current docs sync uncommitted.
+M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2094`. Docs sync pushed `2d921a8`.
 
 ## Completed
-- `afd2094` pushed M0 baseline. `docs: sync M0 resolutions` edits ready for review.
+- `afd2094` pushed M0 baseline. `docs: sync M0 resolutions` committed/pushed as `2d921a8`.
 - Q1-Q16 recorded. `.xlsx` MVP export. Original legacy `.xls` sample is reference only; re-save clean `.xlsx`.
 - `find_product`. `ModelProvider`. `MODEL_PROVIDER=lexical|jev`. Lexical matching default; no paid key required. Optional TypeSafe AI Jev.
 - Jev `noul` per trusted candidate + `any_product_matches`. Rust ranks match probabilities. Returns at most 3 `[{sku, product_name, source_doc}]`.
@@ -20,7 +20,7 @@ M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2
 - `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`. No app interfaces. Other files unchanged.
 
 ## Next step
-- Review diff. Commit `docs: sync M0 resolutions`. Stop. Then M1 scaffold on instruction. Do not create application code now.
+- M0 docs complete. Start M1 scaffold only on instruction. Do not create application code now.
 
 ## Blockers / open questions
 - Q1-Q16: none. Real product/price list; clean `.xlsx` template + verified field map; 2-3 sample quotes VN/EN.

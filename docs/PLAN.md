@@ -6,7 +6,7 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [x] Create `AGENTS.md` governance rules.
 - [x] Create `.opencode/skills/recall/SKILL.md` and `.opencode/skills/handover/SKILL.md`.
 - [x] Create `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`.
-- [~] Checkpoint: user reviews `docs: sync M0 resolutions`, commits Milestone 0. (no app code)
+- [x] Checkpoint: `docs: sync M0 resolutions` committed/pushed as `2d921a8`. (no app code)
 
 ## M1 - Project skeleton (Rust)
 - [ ] Init Cargo workspace/app (`backend/` or root) with Axum, SQLite (sqlx/rusqlite), config, error type.
