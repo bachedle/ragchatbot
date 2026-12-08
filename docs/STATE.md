@@ -14,7 +14,7 @@ M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2
 - Deployment: local Windows Rust Axum + web UI + SQLite; exe/installer; server later; single-user; auth/multi-tenant later.
 - Phase 1: manual entry, product-link fetch, Excel/CSV/PDF/Word import. Phase 2: crawler/POS sync + permissions. Common interface.
 - English UI; Vietnamese or English input. No translation provider in MVP. Local embeddings and Python fine-tune/local model deferred.
-- Tracked sample `.xls`. BIFF8 type confirmed. Clean `.xlsx` not created. No app verification because no code changed.
+- Tracked `.xls` + `.docx` samples. Original `.xls` BIFF8 type confirmed. Clean `.xlsx` not created. No app verification because no code changed.
 
 ## Touched files / key interfaces
 - `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`. No app interfaces. Other files unchanged.
