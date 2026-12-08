@@ -1,18 +1,27 @@
 # State
 
 ## Milestone
-M0 - Baseline docs/scaffolding. No application code (`99c8694` base).
+M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2094`. Current docs sync uncommitted.
 
 ## Completed
-- `grill-me` (Q1-Q9), created `AGENTS.md`, `.opencode/skills/{recall,handover}/SKILL.md`, `docs/{DECISIONS,PLAN,STATE}.md`.
-- Inspected `sample/201101.BG.AnhTHAILONG-20.HACOM.2026_LeHuuBach_20_7158.xls` (BIFF8 `.xls`, untracked).
+- `afd2094` pushed M0 baseline. `docs: sync M0 resolutions` edits ready for review.
+- Q1-Q16 recorded. `.xlsx` MVP export. Original legacy `.xls` sample is reference only; re-save clean `.xlsx`.
+- `find_product`. `ModelProvider`. `MODEL_PROVIDER=lexical|jev`. Lexical matching default; no paid key required. Optional TypeSafe AI Jev.
+- Jev `noul` per trusted candidate + `any_product_matches`. Rust ranks match probabilities. Returns at most 3 `[{sku, product_name, source_doc}]`.
+- `source_doc={file_or_url, locator, snippet}`. `sku`, `product_name`, `source_doc` come from trusted retrieval/catalog records. No arbitrary JSON.
+- Deterministic rules for pricing, discounts, promotions, bundles, bonus-free items. Bonus items are free lines. Zero LLM pricing.
+- Filename `201101.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
+- Deployment: local Windows Rust Axum + web UI + SQLite; exe/installer; server later; single-user; auth/multi-tenant later.
+- Phase 1: manual entry, product-link fetch, Excel/CSV/PDF/Word import. Phase 2: crawler/POS sync + permissions. Common interface.
+- English UI; Vietnamese or English input. No translation provider in MVP. Local embeddings and Python fine-tune/local model deferred.
+- Tracked sample `.xls`. BIFF8 type confirmed. Clean `.xlsx` not created. No app verification because no code changed.
 
 ## Touched files / key interfaces
-- `AGENTS.md` | `.opencode/skills/{recall,handover}/SKILL.md` | `docs/{DECISIONS,PLAN,STATE}.md`. No app code yet.
+- `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`. No app interfaces. Other files unchanged.
 
 ## Next step
-- Answer Q10-Q13, update `DECISIONS.md` & `PLAN.md`, commit M0 baseline, then `/new` -> `/recall` -> M1 (Rust/Axum/SQLite).
+- Review diff. Commit `docs: sync M0 resolutions`. Stop. Then M1 scaffold on instruction. Do not create application code now.
 
 ## Blockers / open questions
-- Q10-Q13: `JEV` meaning (JSON assumed), free-text quote preview vs structured export split, `.xls` vs `.xlsx` output, free AI runtime.
-- Inputs/repo: product/price list, 2-3 sample quotes (VN/EN), POS/auth/export details, whether to commit `sample/*.xls`.
+- Q1-Q16: none. Real product/price list; clean `.xlsx` template + verified field map; 2-3 sample quotes VN/EN.
+- `rustc`, `cargo` absent. Phase 2 POS/website + permission details deferred. No verified TypeSafe free/trial credits.

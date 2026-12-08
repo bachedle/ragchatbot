@@ -6,7 +6,7 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [x] Create `AGENTS.md` governance rules.
 - [x] Create `.opencode/skills/recall/SKILL.md` and `.opencode/skills/handover/SKILL.md`.
 - [x] Create `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`.
-- [ ] Checkpoint: user reviews and commits Milestone 0. (no app code)
+- [~] Checkpoint: user reviews `docs: sync M0 resolutions`, commits Milestone 0. (no app code)
 
 ## M1 - Project skeleton (Rust)
 - [ ] Init Cargo workspace/app (`backend/` or root) with Axum, SQLite (sqlx/rusqlite), config, error type.
@@ -16,21 +16,22 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 
 ## M2 - Catalog & import (phase 1 data)
 - [ ] Define product schema (name, sku, category, vendor, price, currency, source, updated_at, attrs JSON).
-- [ ] Import Excel/CSV price list into SQLite; manual add/edit.
-- [ ] Product-link fetch (URL -> name/price/metadata) with user confirmation before save.
+- [ ] Import Excel/CSV price lists, PDF/Word product docs, product-link data; manual add/edit. Product-link fetch needs user confirmation before save.
 - [ ] Checkpoint: sample list imported; product lookup returns top candidates.
 
 ## M3 - Quote engine & Excel
 - [ ] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals).
-- [ ] Deterministic rules engine for promotions/bundles/bonus-free items (data-driven rules).
-- [ ] Fill Excel template / generate quote file using confirmed format + filename pattern.
-- [ ] Checkpoint: sample quote reproduced from structured input; totals match rules.
+- [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing.
+- [ ] Fill clean `.xlsx` template. Output filename `201101.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
+- [ ] Checkpoint: sample `.xlsx` quote reproduced from structured input; totals match rules; verify every template field.
 
-## M4 - Need-to-product recommendation ("RAG-lite")
-- [ ] Ingest product/Windows-Office spec docs; chunk/index for retrieval.
-- [ ] Recommend top 3 products for a need (structured output: name, SKU, why-fit). No promo/pricing invented.
-- [ ] Support Vietnamese input, English output/UI.
-- [ ] Checkpoint: 3 real queries return top 3 sensible products with citations/source refs.
+## M4 - Need-to-product recommendation (`find_product`)
+- [ ] Ingest product docs; chunk/index retrieval. MVP products: Windows/Office. Long-run: everything sold.
+- [ ] Retrieve trusted candidates; match up to 3 products for a need. Structured output `[{sku, product_name, source_doc}]`. `source_doc={file_or_url, locator, snippet}`. No pricing/promo inference.
+- [ ] `ModelProvider`; `MODEL_PROVIDER=lexical|jev`. `LexicalProvider`; optional `JevProvider`. Lexical matching needs no paid key.
+- [ ] Jev `noul` per retrieved candidate + `any_product_matches`. Rust ranks probabilities; returns at most 3 trusted `sku`, `product_name`, `source_doc`. Optional `JEV_ENDPOINT`, `JEV_MODEL`, `TYPESAFE_API_KEY`. `JEV_MODEL=jev-latest`. `JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone`.
+- [ ] English UI; Vietnamese or English input. Test Vietnamese + English. No translation provider unless tests fail. Local embeddings deferred until lexical matching proves insufficient.
+- [ ] Checkpoint: real queries return up to 3 + no-match cases + accurate sources. Limited-time `jev-1.13-free` only if available. Optional paid TypeSafe Jev. No other intents in MVP.
 
 ## M5 - Web UI
 - [ ] Quote builder screen (customer info, line items, qty, apply rules, totals, export).
@@ -51,9 +52,8 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [ ] Auth, roles, shared deployment, audit log.
 - [ ] Python fine-tune/local-model path (only if needed).
 
-## Open questions (block details, not M0)
-- [ ] Q10: "JEV" = JSON-structured response? exact fields?
-- [ ] Q11: "quote can be free text" = chat preview only, or also export?
-- [ ] Q12: output .xls (BIFF8) vs .xlsx template?
-- [ ] Q13: free cloud LLM+local embeddings vs fully local Ollama?
-- [ ] Need real product/price list + 2-3 example quotes (VN/EN) + POS/website details.
+## Resolved Q1-Q16 + remaining checkpoint inputs
+- [x] Q1-Q16 are resolved in `docs/DECISIONS.md`. Q10 corrected: TypeSafe AI Jev returns `noul`, `choice`, `score`, `box`, not arbitrary JSON. Q11-Q16 include `.xlsx`, `find_product`, no required paid Jev, `MODEL_PROVIDER=lexical|jev`, `source_doc`, and corrected `noul` contract.
+- [ ] Provide real product/price list + 2-3 example quotes (VN/EN).
+- [ ] Provide clean `.xlsx` template; verify every field + output mapping. Original `.xls` is reference only.
+- [ ] Phase 2 POS/website details + permissions only when crawler/POS sync starts. Auth details only when team/server mode starts.
