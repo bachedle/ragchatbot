@@ -26,3 +26,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-07 | Rejected for MVP: chatbot-computed prices/promotions, LLM pricing, extra intents beyond `find_product`, crawler/POS-first, mandatory auth/multi-tenant, mandatory paid Jev, strong/paid-only model, Tauri-first, full RAG over every sales topic, policy/citation retrieval, legacy `.xls` output, arbitrary JSON-schema output from Jev, assumed OpenAI-compatible Jev endpoint.
   Rationale: smallest working diff; defer risky/unspecified pieces.
+
+- 2026-12-08 | M1 skeleton: single root Cargo crate `ragchatbot`; direct deps `axum 0.8.9`, `tokio 1.54.1` (macros, net, rt-multi-thread), `rusqlite 0.43.0` (bundled). `Config { bind_addr, db_path }` from `BIND_ADDR` (default `127.0.0.1:8080`) and `DATABASE_PATH` (default `ragchatbot.db`); `AppError`/`AppResult`; `GET /health` + `GET /` (embedded `static/index.html`); one startup SQLite connection, no schema.
+  Rationale: smallest runnable skeleton; no pooling/migrations/CRUD yet. Rejected: `backend/` layout, workspace, `sqlx`, `tower-http`/`ServeDir`, config framework, direct `anyhow`/`thiserror`, extra routes. Toolchain: Rust 1.100.1 at `$HOME/.cargo/bin`.

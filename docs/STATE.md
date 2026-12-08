@@ -1,27 +1,26 @@
 # State
 
 ## Milestone
-M0 - Baseline docs + Q1-Q16 resolved. No application code. Baseline pushed `afd2094`. Docs sync pushed `2d921a8`.
+M1 - Rust/Axum/SQLite skeleton. Code complete and verified; commit `feat: add Rust server skeleton` local, unpushed.
 
 ## Completed
-- `afd2094` pushed M0 baseline. `docs: sync M0 resolutions` committed/pushed as `2d921a8`.
-- Q1-Q16 recorded. `.xlsx` MVP export. Original legacy `.xls` sample is reference only; re-save clean `.xlsx`.
-- `find_product`. `ModelProvider`. `MODEL_PROVIDER=lexical|jev`. Lexical matching default; no paid key required. Optional TypeSafe AI Jev.
-- Jev `noul` per trusted candidate + `any_product_matches`. Rust ranks match probabilities. Returns at most 3 `[{sku, product_name, source_doc}]`.
-- `source_doc={file_or_url, locator, snippet}`. `sku`, `product_name`, `source_doc` come from trusted retrieval/catalog records. No arbitrary JSON.
-- Deterministic rules for pricing, discounts, promotions, bundles, bonus-free items. Bonus items are free lines. Zero LLM pricing.
-- Filename `201101.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
-- Deployment: local Windows Rust Axum + web UI + SQLite; exe/installer; server later; single-user; auth/multi-tenant later.
-- Phase 1: manual entry, product-link fetch, Excel/CSV/PDF/Word import. Phase 2: crawler/POS sync + permissions. Common interface.
-- English UI; Vietnamese or English input. No translation provider in MVP. Local embeddings and Python fine-tune/local model deferred.
-- Tracked `.xls` + `.docx` samples. Original `.xls` BIFF8 type confirmed. Clean `.xlsx` not created. No app verification because no code changed.
+- M0 pushed through `5e3f0c3`.
+- Created `Cargo.toml`, `src/main.rs`, `static/index.html`, `.gitignore`; `Cargo.lock` generated.
+- Deps: `axum 0.8.9`, `tokio 1.54.1` (macros, net, rt-multi-thread), `rusqlite 0.43.0` (bundled).
+- `GET /health` returns `ok`; `GET /` returns embedded `static/index.html`. One SQLite connection opened at startup; no schema.
+- One test: `tests::health_returns_ok`.
+- Verification: `cargo fmt --check`, `cargo test` (1 passed), `cargo clippy --all-targets -- -D warnings` all pass.
+- Live: server on `127.0.0.1:8080`; `/health` = `ok`, `/` = placeholder HTML, `ragchatbot.db` created; DB artifacts removed after check.
+- Toolchain: rustc/cargo 1.100.1, clippy 0.1.100, rustfmt 1.11.0 at `$HOME/.cargo/bin`.
 
 ## Touched files / key interfaces
-- `docs/DECISIONS.md`, `docs/PLAN.md`, `docs/STATE.md`. No app interfaces. Other files unchanged.
+- New: `Cargo.toml`, `Cargo.lock`, `src/main.rs`, `static/index.html`, `.gitignore`.
+- Interfaces: `Config { bind_addr, db_path }`, `AppError`, `AppResult<T>`, `app()`, `health()`, `index()`.
+- Docs updated: `docs/DECISIONS.md`, `docs/PLAN.md`.
 
 ## Next step
-- M0 docs complete. Start M1 scaffold only on instruction. Do not create application code now.
+- Commit app files + docs as `feat: add Rust server skeleton`. Then M2 catalog schema and import.
 
 ## Blockers / open questions
-- Q1-Q16: none. Real product/price list; clean `.xlsx` template + verified field map; 2-3 sample quotes VN/EN.
-- `rustc`, `cargo` absent. Phase 2 POS/website + permission details deferred. No verified TypeSafe free/trial credits.
+- Clean `.xlsx` template + verified field map; real product/price list; 2-3 sample quotes VN/EN.
+- Phase 2 POS/website + permission details deferred. No verified TypeSafe free/trial credits.

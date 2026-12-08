@@ -9,10 +9,10 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [x] Checkpoint: `docs: sync M0 resolutions` committed/pushed as `2d921a8`. (no app code)
 
 ## M1 - Project skeleton (Rust)
-- [ ] Init Cargo workspace/app (`backend/` or root) with Axum, SQLite (sqlx/rusqlite), config, error type.
-- [ ] Add health endpoint + serve static web placeholder.
-- [ ] Add `cargo fmt`/`clippy`/`test` baseline; record real commands.
-- [ ] Checkpoint: `cargo test` and server start pass locally.
+- [x] Init Cargo workspace/app (`backend/` or root) with Axum, SQLite (sqlx/rusqlite), config, error type.
+- [x] Add health endpoint + serve static web placeholder.
+- [x] Add `cargo fmt`/`clippy`/`test` baseline; record real commands.
+- [x] Checkpoint: `cargo test` and server start pass locally. Commit `feat: add Rust server skeleton`.
 
 ## M2 - Catalog & import (phase 1 data)
 - [ ] Define product schema (name, sku, category, vendor, price, currency, source, updated_at, attrs JSON).
