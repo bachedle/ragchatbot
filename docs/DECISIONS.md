@@ -11,7 +11,7 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 - 2026-12-07 | Scope: MVP recommends Windows/Office by need. English UI; Vietnamese or English input. Long-run catalog covers everything sold; data model and import extend beyond 2 categories.
   Rationale: confirmed now versus later. MVP covers product-fit matching with source references. Policy lookup, promo explanation, crawler/POS sync, auth, team use, and multi-tenant operation are deferred.
 
-- 2026-12-07 | Stack/deploy: Rust (Axum) backend + web UI + SQLite, packaged as local Windows exe/installer; same code deployable to server later. Single-user local now; auth/team/multi-tenant deferred.
+- 2026-12-07 | Stack/deploy [SUPERSEDED 2026-12-08]: Rust (Axum) backend + web UI + SQLite, packaged as local Windows exe/installer; same code deployable to server later. Single-user local now; auth/team/multi-tenant deferred.
   Rationale: local-first, simple ops, portable. No login in MVP; plan seam for future sharing/sale.
 
 - 2026-12-07 | Ingestion: phase 1 = manual entry, product-link fetch, Excel/CSV/PDF/Word import. Phase 2 = crawler/POS sync (needs URL/auth/permission). Build ingestion behind a common interface.
@@ -21,11 +21,23 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
   Contract: retrieve trusted candidates; send Jev one `noul` match question per candidate plus `any_product_matches`. Jev returns match probabilities, not arbitrary JSON or pricing. Rust ranks results and returns at most 3 `[{sku, product_name, source_doc}]`. `source_doc={file_or_url, locator, snippet}`. `sku`, `product_name`, `source_doc` come from trusted retrieval/catalog records. Zero LLM pricing.
   Rationale: MVP needs no paid Jev. TypeSafe outputs are `choice`, `score`, `noul`, `box`; TypeSafe has no verified free/trial API credits. Vietnamese or English input; English UI. Test Vietnamese accuracy; no translation provider in MVP. Local embeddings and Python fine-tune/local model are deferred until needed. Rejected assumed OpenAI-compatible endpoint, arbitrary JSON-schema output, mandatory paid Jev.
 
-- 2026-12-07 | Excel: legacy `.xls` sample `sample/201101.BG.congtykhach-20.HACOM.2026_LeHuuBach_20_7158.xls` is reference only. Re-save one clean `.xlsx` template. MVP outputs `.xlsx`. Filename `201101.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`. Optional `.xls` conversion later.
-  Rationale: user template is source of truth. Verify clean `.xlsx` fields. Keep legacy `.xls` output out of MVP.
+- 2026-12-07 | Documents + Excel: legacy `.xls` sample `sample/201101.BG.congtykhach-20.HACOM.2026_LeHuuBach_20_7158.xls` is reference only. Re-save one clean `.xlsx` template. MVP outputs `.xlsx` + `.docx`. Filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`. Optional `.xls` conversion later.
+  Rationale: user template is source of truth. Verify clean `.xlsx` + `.docx` fields. Keep legacy `.xls` output out of MVP.
 
 - 2026-12-07 | Rejected for MVP: chatbot-computed prices/promotions, LLM pricing, extra intents beyond `find_product`, crawler/POS-first, mandatory auth/multi-tenant, mandatory paid Jev, strong/paid-only model, Tauri-first, full RAG over every sales topic, policy/citation retrieval, legacy `.xls` output, arbitrary JSON-schema output from Jev, assumed OpenAI-compatible Jev endpoint.
   Rationale: smallest working diff; defer risky/unspecified pieces.
 
 - 2026-12-08 | M1 skeleton: single root Cargo crate `ragchatbot`; direct deps `axum 0.8.9`, `tokio 1.54.1` (macros, net, rt-multi-thread), `rusqlite 0.43.0` (bundled). `Config { bind_addr, db_path }` from `BIND_ADDR` (default `127.0.0.1:8080`) and `DATABASE_PATH` (default `ragchatbot.db`); `AppError`/`AppResult`; `GET /health` + `GET /` (embedded `static/index.html`); one startup SQLite connection, no schema.
   Rationale: smallest runnable skeleton; no pooling/migrations/CRUD yet. Rejected: `backend/` layout, workspace, `sqlx`, `tower-http`/`ServeDir`, config framework, direct `anyhow`/`thiserror`, extra routes. Toolchain: Rust 1.100.1 at `$HOME/.cargo/bin`.
+
+- 2026-12-08 | Stack/deploy revision: single-user deployable web app, not local Windows exe/installer. Keep Rust/Axum; replace SQLite/`rusqlite` with PostgreSQL `sqlx` `PgPool`; `DATABASE_URL`. Frontend = Vite + React + TypeScript in `frontend/`. Cloud-neutral Docker; backend serves `frontend/dist` + assets, `tower-http ServeDir`. No schema or migration. Supersedes 2026-12-07 Stack/deploy.
+  Rationale: revised scope. Rejected dual targets, SQLite/PostgreSQL switch, Next.js, separate frontend backend, workspace, provider lock-in, added auth. Original M1 SQLite + embedded verification remains history.
+
+- 2026-12-09 | Quote outputs: keep Windows/Office Jev `find_product`. Preserve Step 1 + Step 2 + `.xlsx` pricequote. Step 3 shared insert fields render HĐMB + DNTT + BBBG `.docx`. Reuse customer + pricequote; HĐMB price table + totals. No BBBG price table. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`.
+  Rationale: revised scope. Fill one shared webpage once. No LLM pricing, invented fields, legal-template redesign, extra outputs. Per-file preview + optional PDF + originals for all 4.
+
+- 2026-12-09 | Naming + field keys: `201101`→`<NGAYTAO>01`. `NGAYTAO`=creation `DDMM`. `CUSTOMER_SLUG`. UPPERCASE Vietnamese keys. `MST_khach`→`MST_KHACH`; `TEN_KHACH`→`TENDAIDIEN_KHACH`. Replace generated `201101`, `201101/HĐMB`, `201101/BBBG`, DNTT `201101.HĐMB`. `<NGAYTAO>01`, `<NAM>`, contract slug, `TONGGIA_*` reuse generated shared values. Keep `HĐMB`.
+  Rationale: consistent output + contract references. No silent rename `congtykhach`, `tencongty_khach`, `TENCONGTYKHACH`; verified aliases only. No invented data, template renames, auto slug conversion, or source-code renaming. Committed `201101` samples are references.
+
+- 2026-12-09 | Preview/PDF renderer: cloud-neutral LibreOffice headless in Docker renders `.xlsx` + `.docx`→PDF. Reuse PDFs per-file preview + optional download + Download All. Verify sample rendering. No provider.
+  Rationale: shared renderer. No custom PDF reimplementation, extra cloud service, separate PDF template, or separate PDF-only output. PDF optional; originals retained.

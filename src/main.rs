@@ -1,19 +1,25 @@
 use axum::{Router, routing::get};
+use sqlx::postgres::PgPoolOptions;
+use tower_http::services::ServeDir;
 
 type AppError = Box<dyn std::error::Error + Send + Sync>;
 type AppResult<T> = Result<T, AppError>;
 
 struct Config {
     bind_addr: String,
-    db_path: String,
+    database_url: String,
 }
 
 impl Config {
-    fn from_env() -> Self {
-        Self {
-            bind_addr: std::env::var("BIND_ADDR").unwrap_or_else(|_| "127.0.0.1:8080".to_string()),
-            db_path: std::env::var("DATABASE_PATH").unwrap_or_else(|_| "ragchatbot.db".to_string()),
-        }
+    fn from_env() -> AppResult<Self> {
+        Ok(Self {
+            bind_addr: match std::env::var("BIND_ADDR") {
+                Ok(value) => value,
+                Err(std::env::VarError::NotPresent) => "127.0.0.1:8080".to_string(),
+                Err(error) => return Err(error.into()),
+            },
+            database_url: std::env::var("DATABASE_URL")?,
+        })
     }
 }
 
@@ -21,20 +27,16 @@ async fn health() -> &'static str {
     "ok"
 }
 
-async fn index() -> &'static str {
-    include_str!("../static/index.html")
-}
-
 fn app() -> Router {
     Router::new()
         .route("/health", get(health))
-        .route("/", get(index))
+        .fallback_service(ServeDir::new("frontend/dist"))
 }
 
 #[tokio::main]
 async fn main() -> AppResult<()> {
-    let config = Config::from_env();
-    let _db = rusqlite::Connection::open(&config.db_path)?;
+    let config = Config::from_env()?;
+    let _db = PgPoolOptions::new().connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
     axum::serve(listener, app()).await?;
     Ok(())

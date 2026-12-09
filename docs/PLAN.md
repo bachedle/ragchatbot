@@ -14,16 +14,25 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [x] Add `cargo fmt`/`clippy`/`test` baseline; record real commands.
 - [x] Checkpoint: `cargo test` and server start pass locally. Commit `feat: add Rust server skeleton`.
 
+## M1.5 - Web + PostgreSQL stack pivot
+- [x] Replace `rusqlite` + `DATABASE_PATH` + SQLite artifacts with `sqlx` PostgreSQL `PgPool` + `DATABASE_URL`. Keep `BIND_ADDR`. No schema or migration.
+- [x] Add `frontend/` Vite + React + TypeScript. Replace embedded `static/index.html`; serve `frontend/dist` + assets from Axum using `tower-http ServeDir`. No other app routes.
+- [x] Add minimal cloud-neutral `Dockerfile`. Build `frontend/dist`; serve it + API from backend. `BIND_ADDR`, `DATABASE_URL`. No cloud provider.
+- [x] Checkpoint: `cargo test`, React `npm run build`, PostgreSQL connection, `/health`, `/`, `cargo fmt`, `cargo clippy`, `git diff --check`. Commit `feat: pivot web postgresql stack`.
+
 ## M2 - Catalog & import (phase 1 data)
 - [ ] Define product schema (name, sku, category, vendor, price, currency, source, updated_at, attrs JSON).
 - [ ] Import Excel/CSV price lists, PDF/Word product docs, product-link data; manual add/edit. Product-link fetch needs user confirmation before save.
 - [ ] Checkpoint: sample list imported; product lookup returns top candidates.
 
-## M3 - Quote engine & Excel
+## M3 - Quote engine & documents
 - [ ] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals).
 - [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing.
-- [ ] Fill clean `.xlsx` template. Output filename `201101.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
-- [ ] Checkpoint: sample `.xlsx` quote reproduced from structured input; totals match rules; verify every template field.
+- [ ] Fill clean `.xlsx` template. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
+- [ ] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Verify every template field + output mapping + template aliases. `NGAYTAO`=`DDMM`. `CUSTOMER_SLUG`. No invented fields.
+- [ ] Step 3 after finalized pricequote: shared insert-field webpage; generate HĐMB + DNTT + BBBG `.docx`. Fill shared customer info once. `CUSTOMER_SLUG`, `NAM`, contract number, ký ngày/tháng/năm shared. HĐMB price table + totals + customer info; DNTT totals + customer info; BBBG customer info + checklist. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`. No BBBG price table.
+- [ ] Render per-file previews for pricequote + HĐMB + DNTT + BBBG. Optional PDF + Download All via shared LibreOffice renderer; originals + PDFs. Cloud-neutral Docker; no provider.
+- [ ] Checkpoint: `.xlsx` pricequote + HĐMB + DNTT + BBBG `.docx` reproduced; totals match; every template field verified; shared fields fill all outputs; previews match; optional PDFs render. No extra outputs.
 
 ## M4 - Need-to-product recommendation (`find_product`)
 - [ ] Ingest product docs; chunk/index retrieval. MVP products: Windows/Office. Long-run: everything sold.
@@ -39,9 +48,9 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [ ] Import/upload screen for price lists/docs.
 - [ ] Checkpoint: end-to-end manual quote from UI.
 
-## M6 - Windows packaging
-- [ ] Package server+UI as Windows exe/installer; document run/backup steps.
-- [ ] Checkpoint: runs on Windows, opens browser, creates quote file.
+## M6 - Web packaging + deployment
+- [ ] Package backend + built React UI as a cloud-neutral container; document env + run/backup steps. No cloud provider.
+- [ ] Checkpoint: runs deployed; web app accessible; creates/downloads pricequote + HĐMB + DNTT + BBBG; optional PDFs.
 
 ## M7 - Phase 2 ingestion
 - [ ] Crawler/POS adapter interface + one concrete adapter (after URL/auth/permission confirmed).
@@ -55,5 +64,5 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 ## Resolved Q1-Q16 + remaining checkpoint inputs
 - [x] Q1-Q16 are resolved in `docs/DECISIONS.md`. Q10 corrected: TypeSafe AI Jev returns `noul`, `choice`, `score`, `box`, not arbitrary JSON. Q11-Q16 include `.xlsx`, `find_product`, no required paid Jev, `MODEL_PROVIDER=lexical|jev`, `source_doc`, and corrected `noul` contract.
 - [ ] Provide real product/price list + 2-3 example quotes (VN/EN).
-- [ ] Provide clean `.xlsx` template; verify every field + output mapping. Original `.xls` is reference only.
+- [ ] Provide clean BG `.xlsx` + HĐMB + DNTT + BBBG `.docx`; verify every field + output mapping + aliases + inserted fields; rendered sample. Original `.xls` + `.docx` are references only.
 - [ ] Phase 2 POS/website details + permissions only when crawler/POS sync starts. Auth details only when team/server mode starts.

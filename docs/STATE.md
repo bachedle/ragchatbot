@@ -1,26 +1,35 @@
 # State
 
 ## Milestone
-M1 - Rust/Axum/SQLite skeleton. Code complete and verified; commit `feat: add Rust server skeleton` local, unpushed.
+M1.5 - Web + PostgreSQL pivot. Implemented + verified in working tree; commit pending. No schema or migration.
 
 ## Completed
-- M0 pushed through `5e3f0c3`.
-- Created `Cargo.toml`, `src/main.rs`, `static/index.html`, `.gitignore`; `Cargo.lock` generated.
-- Deps: `axum 0.8.9`, `tokio 1.54.1` (macros, net, rt-multi-thread), `rusqlite 0.43.0` (bundled).
-- `GET /health` returns `ok`; `GET /` returns embedded `static/index.html`. One SQLite connection opened at startup; no schema.
-- One test: `tests::health_returns_ok`.
-- Verification: `cargo fmt --check`, `cargo test` (1 passed), `cargo clippy --all-targets -- -D warnings` all pass.
-- Live: server on `127.0.0.1:8080`; `/health` = `ok`, `/` = placeholder HTML, `ragchatbot.db` created; DB artifacts removed after check.
-- Toolchain: rustc/cargo 1.100.1, clippy 0.1.100, rustfmt 1.11.0 at `$HOME/.cargo/bin`.
+- Historical `3babf73` original M1. Scope revision already recorded in `docs/DECISIONS.md`.
+- Backend: `rusqlite` removed; `sqlx` PostgreSQL `PgPool`; `DATABASE_URL`; `BIND_ADDR`. No schema.
+- `GET /health` returns `ok`. `GET /` + assets served from `frontend/dist` using `tower-http ServeDir`.
+- Embedded `static/index.html` removed. Minimal Vite + React + TypeScript in `frontend/`.
+- Minimal cloud-neutral `Dockerfile`. `.dockerignore`. SQLite `.gitignore` entries replaced. No provider.
+- Historical `.xlsx`, product matching, pricing, promotions, optional Jev requirements unchanged.
+
+## Verification
+- `cargo fmt --check` → pass.
+- `cargo test` → 1 passed, 0 failed.
+- `cargo clippy -- -D warnings` → pass.
+- `cargo clippy --all-targets -- -D warnings` → pass.
+- `cd frontend && npm run build` → pass.
+- Live `GET /health`, `GET /`, built `/assets/*.js` → pass; PostgreSQL connection succeeded.
+- `docker build -t ragchatbot-m1p5-check .` → pass.
+- `git diff --check` → pass.
 
 ## Touched files / key interfaces
-- New: `Cargo.toml`, `Cargo.lock`, `src/main.rs`, `static/index.html`, `.gitignore`.
-- Interfaces: `Config { bind_addr, db_path }`, `AppError`, `AppResult<T>`, `app()`, `health()`, `index()`.
-- Docs updated: `docs/DECISIONS.md`, `docs/PLAN.md`.
+- `Cargo.toml`, `Cargo.lock`, `src/main.rs`, `.gitignore`, `frontend/`, `Dockerfile`, `.dockerignore`.
+- `static/index.html` deleted. `docs/PLAN.md`, `docs/STATE.md` updated.
+- `Config { bind_addr, database_url }`; `app()`, `health()`. `Config.db_path`, `DATABASE_PATH`, SQLite artifacts removed.
 
 ## Next step
-- Commit app files + docs as `feat: add Rust server skeleton`. Then M2 catalog schema and import.
+- Finish + commit M1.5. Then implement revised M3: shared insert fields; `<NGAYTAO>01`; HĐMB + DNTT + BBBG `.docx`; price table + totals; per-file preview + optional PDF. Keep `find_product`, `.xlsx`, pricing, promotions, lexical matching, optional Jev unchanged.
 
 ## Blockers / open questions
-- Clean `.xlsx` template + verified field map; real product/price list; 2-3 sample quotes VN/EN.
-- Phase 2 POS/website + permission details deferred. No verified TypeSafe free/trial credits.
+- Clean BG `.xlsx` + HĐMB + DNTT + BBBG `.docx`; verified field map + aliases + inserted fields; rendered sample. Original `.xls` + `.docx` are references only.
+- Real product/price list; 2-3 sample quotes VN/EN; sample output verification.
+- PostgreSQL host + TLS; backup details. No cloud provider.
