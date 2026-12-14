@@ -28,10 +28,10 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 ## M3 - Quote engine & documents
 - [ ] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals).
 - [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing.
-- [ ] Fill clean `.xlsx` template. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
-- [ ] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Verify every template field + output mapping + template aliases. `NGAYTAO`=`DDMM`. `CUSTOMER_SLUG`. No invented fields.
-- [ ] Step 3 after finalized pricequote: shared insert-field webpage; generate HĐMB + DNTT + BBBG `.docx`. Fill shared customer info once. `CUSTOMER_SLUG`, `NAM`, contract number, ký ngày/tháng/năm shared. HĐMB price table + totals + customer info; DNTT totals + customer info; BBBG customer info + checklist. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`. No BBBG price table.
-- [ ] Render per-file previews for pricequote + HĐMB + DNTT + BBBG. Optional PDF + Download All via shared LibreOffice renderer; originals + PDFs. Cloud-neutral Docker; no provider.
+- [~] Fill clean `.xlsx` template. Template ready at `sample/templates/BG.xlsx`; fill + output mapping pending. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
+- [~] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Docx fields + render verified; `.xlsx` fill pending. `NGAYTAO`=`DDMM`. `TENCONGTY_KHACH` (falls back to `CUSTOMER_SLUG`). No invented fields.
+- [~] Step 3 after finalized pricequote: shared insert-field webpage; generate HĐMB + DNTT + BBBG `.docx`. Fill shared customer info once. `TENCONGTY_KHACH`, `NAM`, contract number, ký ngày/tháng/năm shared. HĐMB price table + totals + customer info; DNTT totals + customer info; BBBG customer info + checklist. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`. No BBBG price table.
+- [~] Render per-file previews for pricequote + HĐMB + DNTT + BBBG. Optional PDF + Download All via shared LibreOffice renderer; originals + PDFs. Cloud-neutral Docker; no provider.
 - [ ] Checkpoint: `.xlsx` pricequote + HĐMB + DNTT + BBBG `.docx` reproduced; totals match; every template field verified; shared fields fill all outputs; previews match; optional PDFs render. No extra outputs.
 
 ## M4 - Need-to-product recommendation (`find_product`)
@@ -64,5 +64,5 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 ## Resolved Q1-Q16 + remaining checkpoint inputs
 - [x] Q1-Q16 are resolved in `docs/DECISIONS.md`. Q10 corrected: TypeSafe AI Jev returns `noul`, `choice`, `score`, `box`, not arbitrary JSON. Q11-Q16 include `.xlsx`, `find_product`, no required paid Jev, `MODEL_PROVIDER=lexical|jev`, `source_doc`, and corrected `noul` contract.
 - [ ] Provide real product/price list + 2-3 example quotes (VN/EN).
-- [ ] Provide clean BG `.xlsx` + HĐMB + DNTT + BBBG `.docx`; verify every field + output mapping + aliases + inserted fields; rendered sample. Original `.xls` + `.docx` are references only.
+- [~] Clean BG `.xlsx` + HĐMB + DNTT + BBBG `.docx` delivered in `sample/templates/`; docx fields + aliases + rendered samples verified. Remaining: `.xlsx` fill/render. Original `.xls` + `.docx` are references only.
 - [ ] Phase 2 POS/website details + permissions only when crawler/POS sync starts. Auth details only when team/server mode starts.

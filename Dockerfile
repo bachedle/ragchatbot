@@ -13,8 +13,12 @@ RUN cargo build --release
 
 FROM debian:bookworm-slim
 WORKDIR /app
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libreoffice-calc libreoffice-writer fonts-liberation \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=backend /app/target/release/ragchatbot ./ragchatbot
 COPY --from=frontend /app/dist ./frontend/dist
+COPY sample/templates ./sample/templates
 ENV BIND_ADDR=0.0.0.0:8080
 EXPOSE 8080
 CMD ["./ragchatbot"]

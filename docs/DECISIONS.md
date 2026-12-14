@@ -41,3 +41,15 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-09 | Preview/PDF renderer: cloud-neutral LibreOffice headless in Docker renders `.xlsx` + `.docx`→PDF. Reuse PDFs per-file preview + optional download + Download All. Verify sample rendering. No provider.
   Rationale: shared renderer. No custom PDF reimplementation, extra cloud service, separate PDF template, or separate PDF-only output. PDF optional; originals retained.
+
+- 2026-12-09 | Clean templates: `sample/templates/{BG.xlsx,HDMB, DNTT,BBBG}` derived from the committed `sample/` references. `<NGAYTAO>01`, `<TENCONGTY_KHACH>`, `<MST_KHACH>`, `<NGAY>/<THANG>/<NAM>`; sample product/checklist rows blanked; originals stay reference-only.
+  Rationale: user supplied the 4 files and approved `.xls`→`.xlsx` conversion and scrubbing. No invented product rows, prices, or template redesign.
+
+- 2026-12-09 | Field precedence: `TENCONGTY_KHACH` overrides `CUSTOMER_SLUG` for contract refs and filenames. `NGAY`/`THANG` default to `NGAYTAO` (four digits, DDMM); `NAM` required.
+  Rationale: user chose `TENCONGTY_KHACH` as the contract slug source; signature dates derive from the creation date without a second entry.
+
+- 2026-12-09 | BBBG delivery table renders from pricequote lines (`THONG_TIN_SP`, `SO_LUONG`, `BAO_HANH`) with fixed `Tình trạng thiết bị`; no prices. `replace_bbbg_tinh_trang_thiet_bi` removed.
+  Rationale: BBBG must list delivered equipment without a price table; the sample checklist rows cannot ship to a customer.
+
+- 2026-12-09 | Scrubbed docx rows keep run formatting but may have no `<w:t>`; renderer appends a namespaced `<w:t>` to the first run. `NGAYTAO` not four digits fails before any output.
+  Rationale: real blank template rows, not placeholder text; silent empty cells and malformed unnamespaced text are avoided.

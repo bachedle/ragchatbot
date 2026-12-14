@@ -1,4 +1,16 @@
-use axum::{Router, routing::get};
+mod documents;
+
+use std::path::PathBuf;
+
+use axum::{
+    Json, Router,
+    routing::{get, post},
+};
+use serde::{Deserialize, Serialize};
+
+use documents::{
+    DONG_BAO_GIA, SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs,
+};
 use sqlx::postgres::PgPoolOptions;
 use tower_http::services::ServeDir;
 
@@ -27,9 +39,41 @@ async fn health() -> &'static str {
     "ok"
 }
 
+#[derive(Deserialize)]
+struct DocumentPackRequest {
+    fields: SharedInsertFields,
+    lines: Vec<DONG_BAO_GIA>,
+    include_pdf: bool,
+}
+
+#[derive(Serialize)]
+struct DocumentFile {
+    original: PathBuf,
+    pdf: Option<PathBuf>,
+}
+
+async fn render_documents(
+    Json(request): Json<DocumentPackRequest>,
+) -> Result<Json<Vec<DocumentFile>>, String> {
+    let output_dir = std::env::temp_dir().join("ragchatbot-documents");
+    let template_dir = PathBuf::from("sample/templates");
+    let originals =
+        render_document_pack(&template_dir, &output_dir, &request.fields, &request.lines)
+            .map_err(|error| error.to_string())?;
+    let rendered = render_previews_and_optional_pdfs(&originals, &output_dir, request.include_pdf)
+        .map_err(|error| error.to_string())?;
+    Ok(Json(
+        rendered
+            .into_iter()
+            .map(|(original, pdf)| DocumentFile { original, pdf })
+            .collect(),
+    ))
+}
+
 fn app() -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/api/documents", post(render_documents))
         .fallback_service(ServeDir::new("frontend/dist"))
 }
 

@@ -1,35 +1,24 @@
 # State
 
 ## Milestone
-M1.5 - Web + PostgreSQL pivot. Implemented + verified in working tree; commit pending. No schema or migration.
+Revised M3 partial, checkpoint committed locally (`feat: add clean templates and docx document rendering`). M1.5 was `dd4f242`. Clean templates + `.docx` rendering verified; `.xlsx` fill + pricing remain.
 
 ## Completed
-- Historical `3babf73` original M1. Scope revision already recorded in `docs/DECISIONS.md`.
-- Backend: `rusqlite` removed; `sqlx` PostgreSQL `PgPool`; `DATABASE_URL`; `BIND_ADDR`. No schema.
-- `GET /health` returns `ok`. `GET /` + assets served from `frontend/dist` using `tower-http ServeDir`.
-- Embedded `static/index.html` removed. Minimal Vite + React + TypeScript in `frontend/`.
-- Minimal cloud-neutral `Dockerfile`. `.dockerignore`. SQLite `.gitignore` entries replaced. No provider.
-- Historical `.xlsx`, product matching, pricing, promotions, optional Jev requirements unchanged.
+- Clean templates in `sample/templates`: `BG.xlsx`, `HDMB.docx`, `DNTT.docx`, `BBBG.docx`. Derived from the committed `sample/` references; originals untouched.
+- `201101`→`<NGAYTAO>01`; contract slug `<TENCONGTY_KHACH>`; `MST_khach`→`MST_KHACH`; signature dates `<NGAY>/<THANG>/<NAM>`; sample product/checklist rows, `(MẪU)`, `(ĐÂY LÀ VI DỤ)` removed.
+- Renderer reads `sample/templates`. `TENCONGTY_KHACH` overrides `CUSTOMER_SLUG`; `NGAY`/`THANG` default from `NGAYTAO`; `NGAYTAO` validated as four digits (DDMM).
+- BBBG delivery rows render from pricequote lines with fixed `Mới 100% hoạt động tốt`; no BBBG price table. HĐMB table + total unchanged.
+- Blank template rows get a namespaced `<w:t>` on render (scrubbed rows kept run formatting but no text node).
+- Verified: `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test` (6 passed), `git diff --check`. LibreOffice rendered the 3 rendered `.docx` + `BG.xlsx` to PDF; HĐMB/BBBG PDFs contain the rendered product line.
 
-## Verification
-- `cargo fmt --check` → pass.
-- `cargo test` → 1 passed, 0 failed.
-- `cargo clippy -- -D warnings` → pass.
-- `cargo clippy --all-targets -- -D warnings` → pass.
-- `cd frontend && npm run build` → pass.
-- Live `GET /health`, `GET /`, built `/assets/*.js` → pass; PostgreSQL connection succeeded.
-- `docker build -t ragchatbot-m1p5-check .` → pass.
-- `git diff --check` → pass.
+## Not implemented
+- `.xlsx` pricequote fill/rendering; quote schema; pricing engine; promotions/bundles/bonus lines.
+- `BG.xlsx` `Có giá trị đến` is blank: quote validity period rule not decided.
+- Shared insert-field webpage, per-file preview/PDF/Download All UI (M5).
 
-## Touched files / key interfaces
-- `Cargo.toml`, `Cargo.lock`, `src/main.rs`, `.gitignore`, `frontend/`, `Dockerfile`, `.dockerignore`.
-- `static/index.html` deleted. `docs/PLAN.md`, `docs/STATE.md` updated.
-- `Config { bind_addr, database_url }`; `app()`, `health()`. `Config.db_path`, `DATABASE_PATH`, SQLite artifacts removed.
+## Blockers
+- Real product/price list + 2-3 sample quotes (VN/EN).
+- PostgreSQL host + TLS + backups; no cloud provider.
 
-## Next step
-- Finish + commit M1.5. Then implement revised M3: shared insert fields; `<NGAYTAO>01`; HĐMB + DNTT + BBBG `.docx`; price table + totals; per-file preview + optional PDF. Keep `find_product`, `.xlsx`, pricing, promotions, lexical matching, optional Jev unchanged.
-
-## Blockers / open questions
-- Clean BG `.xlsx` + HĐMB + DNTT + BBBG `.docx`; verified field map + aliases + inserted fields; rendered sample. Original `.xls` + `.docx` are references only.
-- Real product/price list; 2-3 sample quotes VN/EN; sample output verification.
-- PostgreSQL host + TLS; backup details. No cloud provider.
+## Next
+Fill `BG.xlsx` (plus `TENNV_NV`/`SDT_NV` fields), then quote schema + deterministic pricing. Then M5 UI. Run checks; commit that next checkpoint when done.
