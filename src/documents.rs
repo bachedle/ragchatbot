@@ -34,6 +34,13 @@ pub const VERIFIED_DOCX_FIELDS: &[&str] = &[
 
 pub const BBBG_TINH_TRANG_THIET_BI: &str = "Mới 100% hoạt động tốt";
 
+pub const PRICEQUOTE_FIELDS: &[&str] = &["TENNV_NV", "SDT_NV"];
+
+const PRICEQUOTE_TEMPLATE: &str = "BG.xlsx";
+const PRICEQUOTE_SHEET: &str = "xl/worksheets/sheet1.xml";
+const PRICEQUOTE_FIRST_ROW: u32 = 16;
+const PRICEQUOTE_TEMPLATE_LAST_ROW: u32 = 17;
+
 #[derive(Clone, Debug, serde::Deserialize)]
 #[allow(non_camel_case_types, non_snake_case)]
 pub struct DONG_BAO_GIA {
@@ -145,7 +152,7 @@ pub fn render_document_pack(
     resolved.insert("TENCONGTY_KHACH".to_string(), customer_slug.clone());
 
     let mut replacements = Vec::new();
-    for key in VERIFIED_DOCX_FIELDS {
+    for key in VERIFIED_DOCX_FIELDS.iter().chain(PRICEQUOTE_FIELDS) {
         push_replacement(&mut replacements, &resolved, key);
     }
     push_alias(
@@ -155,15 +162,26 @@ pub fn render_document_pack(
         "TENDAIDIEN_KHACH",
     );
     push_alias(&mut replacements, &resolved, "MST_khach", "MST_KHACH");
+    for key in PRICEQUOTE_FIELDS {
+        require(&resolved, key)?;
+    }
 
     std::fs::create_dir_all(output_dir)?;
     let suffix = format!("{customer_slug}-20.HACOM.{nam}_LeHuuBach_20_7158");
+    let pricequote_path = output_dir.join(format!("{ngaytao01}.BG.{suffix}.xlsx"));
+    render_pricequote_template(
+        &template_dir.join(PRICEQUOTE_TEMPLATE),
+        &pricequote_path,
+        &replacements,
+        lines,
+        shared.get("TONGGIA_QUANT").map(String::as_str),
+    )?;
+    let mut rendered = vec![pricequote_path];
     let outputs = [
         ("HĐMB", template_hdmb()),
         ("DNTT", template_dntt()),
         ("BBBG", template_bbbg()),
     ];
-    let mut rendered = Vec::new();
     for (kind, template_name) in outputs {
         let output_path = output_dir.join(format!("{ngaytao01}.{kind}.{suffix}.docx"));
         render_docx_template(
@@ -176,6 +194,373 @@ pub fn render_document_pack(
         rendered.push(output_path);
     }
     Ok(rendered)
+}
+
+pub fn render_pricequote_template(
+    template_path: &Path,
+    output_path: &Path,
+    replacements: &[(String, String)],
+    lines: &[DONG_BAO_GIA],
+    total_value: Option<&str>,
+) -> AppResult<()> {
+    let mut replacements = replacements.to_vec();
+    replacements.sort_by_key(|entry| std::cmp::Reverse(entry.0.len()));
+
+    let mut archive = ZipArchive::new(File::open(template_path)?)?;
+    if let Some(parent) = output_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let output = File::create(output_path)?;
+    let mut writer = ZipWriter::new(output);
+    let options = SimpleFileOptions::default();
+
+    for index in 0..archive.len() {
+        let mut member = archive.by_index(index)?;
+        let name = member.name()?.to_string();
+        if member.is_dir() {
+            writer.add_directory(name, options)?;
+            continue;
+        }
+
+        let mut bytes = Vec::new();
+        member.read_to_end(&mut bytes)?;
+        if name == PRICEQUOTE_SHEET {
+            let xml = String::from_utf8(bytes)?;
+            let mut root = Element::parse_with_config(
+                xml.as_bytes(),
+                ParserConfig::new().whitespace_to_characters(true),
+            )?;
+            fill_pricequote_sheet(&mut root, &replacements, lines, total_value)?;
+            let mut rendered = Vec::new();
+            root.write(&mut rendered)?;
+            bytes = rendered;
+        }
+        writer.start_file(name, options)?;
+        writer.write_all(&bytes)?;
+    }
+    writer.finish()?;
+    Ok(())
+}
+
+fn fill_pricequote_sheet(
+    root: &mut Element,
+    replacements: &[(String, String)],
+    lines: &[DONG_BAO_GIA],
+    total_value: Option<&str>,
+) -> AppResult<()> {
+    replace_sheet_text(root, replacements);
+
+    let sheet_data =
+        child_element_mut(root, "sheetData").ok_or("pricequote sheet has no sheetData")?;
+    let template_row = sheet_data
+        .children
+        .iter()
+        .find_map(|child| match child {
+            XMLNode::Element(row) if row_number(row) == Some(PRICEQUOTE_FIRST_ROW) => {
+                Some(row.clone())
+            }
+            _ => None,
+        })
+        .ok_or("pricequote template is missing product row 16")?;
+
+    sheet_data.children.retain(|child| {
+        !matches!(
+            child,
+            XMLNode::Element(row) if matches!(
+                row_number(row),
+                Some(PRICEQUOTE_FIRST_ROW) | Some(PRICEQUOTE_TEMPLATE_LAST_ROW)
+            )
+        )
+    });
+
+    let template_rows = PRICEQUOTE_TEMPLATE_LAST_ROW - PRICEQUOTE_FIRST_ROW + 1;
+    let delta = lines.len() as i64 - template_rows as i64;
+    for child in &mut sheet_data.children {
+        if let XMLNode::Element(row) = child
+            && let Some(number) = row_number(row)
+            && number > PRICEQUOTE_TEMPLATE_LAST_ROW
+        {
+            shift_row(row, number, delta);
+        }
+    }
+
+    let mut data_rows = Vec::with_capacity(lines.len());
+    for (index, line) in lines.iter().enumerate() {
+        let number = PRICEQUOTE_FIRST_ROW + index as u32;
+        let mut row = template_row.clone();
+        row.attributes.insert("r".to_string(), number.to_string());
+        fill_pricequote_line(&mut row, number, index + 1, line);
+        data_rows.push(XMLNode::Element(row));
+    }
+    let insert_at = sheet_data
+        .children
+        .iter()
+        .position(|child| {
+            matches!(
+                child,
+                XMLNode::Element(row)
+                    if row_number(row).is_some_and(|number| number > PRICEQUOTE_TEMPLATE_LAST_ROW)
+            )
+        })
+        .unwrap_or(sheet_data.children.len());
+    sheet_data.children.splice(insert_at..insert_at, data_rows);
+
+    let total_row = PRICEQUOTE_FIRST_ROW + lines.len() as u32;
+    let total = total_value.and_then(parse_price_value).or_else(|| {
+        let sum: f64 = lines
+            .iter()
+            .filter_map(|line| parse_price_value(&line.THANH_TIEN))
+            .sum();
+        (sum > 0.0).then_some(sum)
+    });
+    if let Some(row) = sheet_data
+        .children
+        .iter_mut()
+        .find_map(|child| match child {
+            XMLNode::Element(row) if row_number(row) == Some(total_row) => Some(row),
+            _ => None,
+        })
+        && let Some(cell) = row_cell_mut(row, "E")
+    {
+        if let Some(total) = total {
+            set_cell_number(Some(cell), total);
+        } else {
+            clear_cell_value(cell);
+        }
+    }
+
+    let last_row = sheet_data
+        .children
+        .iter()
+        .filter_map(|child| match child {
+            XMLNode::Element(row) => row_number(row),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(1);
+    if let Some(dimension) = child_element_mut(root, "dimension") {
+        dimension
+            .attributes
+            .insert("ref".to_string(), format!("A1:G{last_row}"));
+    }
+
+    if delta != 0
+        && let Some(merge_cells) = child_element_mut(root, "mergeCells")
+    {
+        for child in &mut merge_cells.children {
+            if let XMLNode::Element(merge) = child
+                && merge.name == "mergeCell"
+                && let Some(reference) = merge.attributes.get("ref").cloned()
+            {
+                merge
+                    .attributes
+                    .insert("ref".to_string(), shift_merge_reference(&reference, delta));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn fill_pricequote_line(row: &mut Element, number: u32, stt: usize, line: &DONG_BAO_GIA) {
+    for child in &mut row.children {
+        if let XMLNode::Element(cell) = child
+            && cell.name == "c"
+            && let Some(reference) = cell.attributes.get("r").cloned()
+            && let Some((column, _)) = split_cell_reference(&reference)
+        {
+            cell.attributes
+                .insert("r".to_string(), format!("{column}{number}"));
+        }
+    }
+    set_cell_number(row_cell_mut(row, "A"), stt as f64);
+    set_cell_text(row_cell_mut(row, "B"), &line.THONG_TIN_SP);
+    set_cell_number_or_text(row_cell_mut(row, "C"), &line.SO_LUONG);
+    set_cell_number_or_text(row_cell_mut(row, "D"), &line.DON_GIA);
+    set_cell_number_or_text(row_cell_mut(row, "E"), &line.THANH_TIEN);
+    set_cell_text(row_cell_mut(row, "F"), &line.BAO_HANH);
+}
+
+fn replace_sheet_text(element: &mut Element, replacements: &[(String, String)]) {
+    if element.name == "t" {
+        let text = text_content(element);
+        let mut replaced = text.clone();
+        for (from, to) in replacements {
+            if !from.is_empty() && from != to {
+                replaced = replaced.replace(from.as_str(), to.as_str());
+            }
+        }
+        if replaced != text {
+            set_text_content(element, replaced);
+        }
+    }
+    for child in &mut element.children {
+        if let XMLNode::Element(child) = child {
+            replace_sheet_text(child, replacements);
+        }
+    }
+}
+
+fn child_element_mut<'a>(element: &'a mut Element, name: &str) -> Option<&'a mut Element> {
+    element.children.iter_mut().find_map(|child| match child {
+        XMLNode::Element(child) if child.name == name => Some(child),
+        _ => None,
+    })
+}
+
+fn row_number(row: &Element) -> Option<u32> {
+    row.attributes.get("r")?.parse().ok()
+}
+
+fn split_cell_reference(reference: &str) -> Option<(&str, u32)> {
+    let split = reference.find(|character: char| character.is_ascii_digit())?;
+    let (column, rest) = reference.split_at(split);
+    Some((column, rest.parse().ok()?))
+}
+
+fn row_cell_mut<'a>(row: &'a mut Element, column: &str) -> Option<&'a mut Element> {
+    row.children.iter_mut().find_map(|child| match child {
+        XMLNode::Element(cell)
+            if cell.name == "c"
+                && cell.attributes.get("r").is_some_and(|reference| {
+                    reference.strip_prefix(column).is_some_and(|rest| {
+                        !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit())
+                    })
+                }) =>
+        {
+            Some(cell)
+        }
+        _ => None,
+    })
+}
+
+fn set_cell_number_or_text(cell: Option<&mut Element>, raw: &str) {
+    let Some(cell) = cell else {
+        return;
+    };
+    match parse_price_value(raw) {
+        Some(value) => write_cell_number(cell, value),
+        None => set_cell_inline(cell, raw),
+    }
+}
+
+fn set_cell_text(cell: Option<&mut Element>, value: &str) {
+    if let Some(cell) = cell {
+        set_cell_inline(cell, value);
+    }
+}
+
+fn set_cell_number(cell: Option<&mut Element>, value: f64) {
+    if let Some(cell) = cell {
+        write_cell_number(cell, value);
+    }
+}
+
+fn write_cell_number(cell: &mut Element, value: f64) {
+    clear_cell_value(cell);
+    let mut number = namespaced_element("v", cell);
+    number
+        .children
+        .push(XMLNode::Text(format_price_number(value)));
+    cell.children.push(XMLNode::Element(number));
+}
+
+fn set_cell_inline(cell: &mut Element, value: &str) {
+    clear_cell_value(cell);
+    if value.is_empty() {
+        return;
+    }
+    cell.attributes
+        .insert("t".to_string(), "inlineStr".to_string());
+    let mut inline = namespaced_element("is", cell);
+    let mut text = namespaced_element("t", cell);
+    if value.starts_with(char::is_whitespace) || value.ends_with(char::is_whitespace) {
+        text.attributes
+            .insert("xml:space".to_string(), "preserve".to_string());
+    }
+    text.children.push(XMLNode::Text(value.to_string()));
+    inline.children.push(XMLNode::Element(text));
+    cell.children.push(XMLNode::Element(inline));
+}
+
+fn clear_cell_value(cell: &mut Element) {
+    cell.children.retain(|child| {
+        !matches!(
+            child,
+            XMLNode::Element(element) if matches!(element.name.as_str(), "v" | "f" | "is")
+        )
+    });
+    cell.attributes.remove("t");
+}
+
+fn namespaced_element(name: &str, like: &Element) -> Element {
+    let mut element = Element::new(name);
+    element.prefix = like.prefix.clone();
+    element.namespace = like.namespace.clone();
+    element
+}
+
+fn format_price_number(value: f64) -> String {
+    if value.fract() == 0.0 {
+        format!("{}", value as i64)
+    } else {
+        format!("{value}")
+    }
+}
+
+fn parse_price_value(value: &str) -> Option<f64> {
+    // shortcut: VN-formatted integers only; add locale-aware parsing if decimals appear.
+    if value.chars().any(|character| {
+        !(character.is_ascii_digit() || matches!(character, '.' | ',' | '-' | ' '))
+    }) {
+        return None;
+    }
+    let digits = value
+        .chars()
+        .filter(|character| character.is_ascii_digit() || *character == '-')
+        .collect::<String>();
+    if digits.is_empty() || digits == "-" {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+fn shift_row(row: &mut Element, number: u32, delta: i64) {
+    let shifted = shift_row_number(number, delta);
+    row.attributes.insert("r".to_string(), shifted.to_string());
+    for child in &mut row.children {
+        if let XMLNode::Element(cell) = child
+            && cell.name == "c"
+            && let Some(reference) = cell.attributes.get("r").cloned()
+            && let Some((column, _)) = split_cell_reference(&reference)
+        {
+            cell.attributes
+                .insert("r".to_string(), format!("{column}{shifted}"));
+        }
+    }
+}
+
+fn shift_merge_reference(reference: &str, delta: i64) -> String {
+    let Some((start, end)) = reference.split_once(':') else {
+        return reference.to_string();
+    };
+    let Some((start_column, start_row)) = split_cell_reference(start) else {
+        return reference.to_string();
+    };
+    let Some((end_column, end_row)) = split_cell_reference(end) else {
+        return reference.to_string();
+    };
+    if start_row <= PRICEQUOTE_TEMPLATE_LAST_ROW {
+        return reference.to_string();
+    }
+    format!(
+        "{start_column}{}:{end_column}{}",
+        shift_row_number(start_row, delta),
+        shift_row_number(end_row, delta)
+    )
+}
+
+fn shift_row_number(number: u32, delta: i64) -> u32 {
+    (number as i64 + delta).max(1) as u32
 }
 
 pub fn render_pdfs_with_libreoffice(
@@ -660,6 +1045,8 @@ mod tests {
         shared.insert("SDTNGUOINHAN_KHACH".into(), "0900000000".into());
         shared.insert("TONGGIA_QUANT".into(), "10.000.000".into());
         shared.insert("TONGGIA_TEXT".into(), "Mười triệu đồng".into());
+        shared.insert("TENNV_NV".into(), "Trần Thị B".into());
+        shared.insert("SDT_NV".into(), "0912345678".into());
         shared.insert("NAM".into(), "2026".into());
         shared.insert("NGAYTAO".into(), "1209".into());
         shared.insert("CUSTOMER_SLUG".into(), "congtykhach".into());
@@ -692,6 +1079,59 @@ mod tests {
         Ok(output)
     }
 
+    fn element_text(element: &Element) -> String {
+        let mut output = String::new();
+        for child in &element.children {
+            match child {
+                XMLNode::Text(text) => output.push_str(text),
+                XMLNode::Element(element) => output.push_str(&element_text(element)),
+                _ => {}
+            }
+        }
+        output
+    }
+
+    fn pricequote_cells(path: &Path) -> AppResult<BTreeMap<String, String>> {
+        let xml = read_member(path, PRICEQUOTE_SHEET)?;
+        let root = Element::parse(xml.as_bytes())?;
+        let mut cells = BTreeMap::new();
+        collect_sheet_cells(&root, &mut cells);
+        Ok(cells)
+    }
+
+    fn collect_sheet_cells(element: &Element, cells: &mut BTreeMap<String, String>) {
+        if element.name == "c"
+            && let Some(reference) = element.attributes.get("r")
+        {
+            cells.insert(reference.clone(), element_text(element));
+        }
+        for child in &element.children {
+            if let XMLNode::Element(child) = child {
+                collect_sheet_cells(child, cells);
+            }
+        }
+    }
+
+    fn pricequote_merges(path: &Path) -> AppResult<Vec<String>> {
+        let xml = read_member(path, PRICEQUOTE_SHEET)?;
+        let root = Element::parse(xml.as_bytes())?;
+        Ok(root
+            .children
+            .iter()
+            .filter_map(|child| match child {
+                XMLNode::Element(element) if element.name == "mergeCells" => Some(element),
+                _ => None,
+            })
+            .flat_map(|element| element.children.iter())
+            .filter_map(|child| match child {
+                XMLNode::Element(element) if element.name == "mergeCell" => {
+                    element.attributes.get("ref").cloned()
+                }
+                _ => None,
+            })
+            .collect())
+    }
+
     fn assert_no_placeholders(text: &str, name: &str) -> AppResult<()> {
         let pattern = regex::Regex::new(r"<[A-Z_][A-Z0-9_]*>")?;
         if let Some(found) = pattern.find(text) {
@@ -709,22 +1149,25 @@ mod tests {
         let rendered =
             render_document_pack(&template_dir, &output_dir, &test_shared(), &test_lines())?;
 
-        if rendered.len() != 3 {
-            return Err(format!("expected 3 outputs, got {}", rendered.len()).into());
+        if rendered.len() != 4 {
+            return Err(format!("expected 4 outputs, got {}", rendered.len()).into());
         }
-        if !rendered
+        if rendered[0].extension().and_then(|ext| ext.to_str()) != Some("xlsx") {
+            return Err("pricequote output must be .xlsx".into());
+        }
+        if !rendered[1..]
             .iter()
             .all(|path| path.extension().and_then(|ext| ext.to_str()) == Some("docx"))
         {
-            return Err("all outputs must be .docx".into());
+            return Err("contract outputs must be .docx".into());
         }
-        for path in &rendered {
+        for path in &rendered[1..] {
             if read_member(path, "word/document.xml")?.contains("<t>") {
                 return Err(format!("{} has an unnamespaced <t> node", path.display()).into());
             }
         }
 
-        let hdmb_xml = document_text(&rendered[0])?;
+        let hdmb_xml = document_text(&rendered[1])?;
         for required in [
             "CÔNG TY KIỂM TRA",
             "123 Đường Kiểm Tra",
@@ -749,7 +1192,7 @@ mod tests {
         }
         assert_no_placeholders(&hdmb_xml, "HĐMB")?;
 
-        let dntt_xml = document_text(&rendered[1])?;
+        let dntt_xml = document_text(&rendered[2])?;
         for required in [
             "CÔNG TY KIỂM TRA",
             "10.000.000",
@@ -762,7 +1205,7 @@ mod tests {
         }
         assert_no_placeholders(&dntt_xml, "DNTT")?;
 
-        let bbbg_xml = document_text(&rendered[2])?;
+        let bbbg_xml = document_text(&rendered[3])?;
         for required in [
             "CÔNG TY KIỂM TRA",
             "123 Đường Kiểm Tra",
@@ -788,6 +1231,96 @@ mod tests {
     }
 
     #[test]
+    fn renders_pricequote_xlsx_from_shared_fields_and_lines() -> AppResult<()> {
+        let template_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("sample")
+            .join("templates");
+        let output_dir = test_output_dir("pricequote-test")?;
+        let lines = vec![
+            DONG_BAO_GIA {
+                THONG_TIN_SP: "Microsoft 365 Business Basic".into(),
+                DON_GIA: "8.000.000".into(),
+                SO_LUONG: "1".into(),
+                THANH_TIEN: "8.000.000".into(),
+                BAO_HANH: "12 tháng".into(),
+            },
+            DONG_BAO_GIA {
+                THONG_TIN_SP: "Office LTSC 2024".into(),
+                DON_GIA: "5.000.000".into(),
+                SO_LUONG: "2".into(),
+                THANH_TIEN: "10.000.000".into(),
+                BAO_HANH: "24 tháng".into(),
+            },
+            DONG_BAO_GIA {
+                THONG_TIN_SP: "Windows 11 Pro".into(),
+                DON_GIA: "2.000.000".into(),
+                SO_LUONG: "3".into(),
+                THANH_TIEN: "6.000.000".into(),
+                BAO_HANH: "".into(),
+            },
+        ];
+        let mut shared = test_shared();
+        shared.insert("TONGGIA_QUANT".into(), "24.000.000".into());
+        let rendered = render_document_pack(&template_dir, &output_dir, &shared, &lines)?;
+        let pricequote = &rendered[0];
+
+        if pricequote.file_name().and_then(|name| name.to_str())
+            != Some("120901.BG.congtykhach-20.HACOM.2026_LeHuuBach_20_7158.xlsx")
+        {
+            return Err(format!("unexpected pricequote name: {}", pricequote.display()).into());
+        }
+
+        let cells = pricequote_cells(pricequote)?;
+        for (reference, expected) in [
+            ("A16", "1"),
+            ("B16", "Microsoft 365 Business Basic"),
+            ("C16", "1"),
+            ("D16", "8000000"),
+            ("E16", "8000000"),
+            ("F16", "12 tháng"),
+            ("A17", "2"),
+            ("B17", "Office LTSC 2024"),
+            ("C17", "2"),
+            ("E17", "10000000"),
+            ("A18", "3"),
+            ("B18", "Windows 11 Pro"),
+            ("C18", "3"),
+            ("E18", "6000000"),
+            ("A19", "Tổng cộng"),
+            ("E19", "24000000"),
+            ("B9", "Đơn vị: CÔNG TY KIỂM TRA"),
+            ("B10", "Địa chỉ: 123 Đường Kiểm Tra"),
+            ("B11", "Mã số thuế: 0123456789"),
+            ("E9", "     Ngày báo giá : 12/09/2026"),
+            ("E10", "     Có giá trị đến : "),
+            ("E23", "Người lập: Trần Thị B"),
+            ("E25", "Mobile: 0912345678 "),
+        ] {
+            if cells.get(reference).map(String::as_str) != Some(expected) {
+                return Err(format!(
+                    "BG.xlsx cell {reference} was {:?}, expected {expected}",
+                    cells.get(reference)
+                )
+                .into());
+            }
+        }
+
+        let merges = pricequote_merges(pricequote)?;
+        for expected in ["A19:D19", "E19:F19", "A20:F20", "A21:F21"] {
+            if !merges.iter().any(|merge| merge == expected) {
+                return Err(format!("BG.xlsx merge {expected} was not shifted").into());
+            }
+        }
+
+        let xml = read_member(pricequote, PRICEQUOTE_SHEET)?;
+        assert_no_placeholders(&xml, "BG.xlsx")?;
+        if xml.contains("xmlns=\"\"") {
+            return Err("BG.xlsx has an unnamespaced spreadsheet node".into());
+        }
+        Ok(())
+    }
+
+    #[test]
     fn tencongty_khach_overrides_customer_slug_in_contracts() -> AppResult<()> {
         let template_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("sample")
@@ -796,7 +1329,7 @@ mod tests {
         let mut shared = test_shared();
         shared.insert("TENCONGTY_KHACH".into(), "khachhang_moi".into());
         let rendered = render_document_pack(&template_dir, &output_dir, &shared, &test_lines())?;
-        let hdmb_xml = document_text(&rendered[0])?;
+        let hdmb_xml = document_text(&rendered[1])?;
         if !hdmb_xml.contains("120901/HĐMB/khachhang_moi-20.HACOM/2026") {
             return Err("TENCONGTY_KHACH did not override CUSTOMER_SLUG".into());
         }

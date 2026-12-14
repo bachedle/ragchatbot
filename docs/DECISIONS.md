@@ -53,3 +53,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-09 | Scrubbed docx rows keep run formatting but may have no `<w:t>`; renderer appends a namespaced `<w:t>` to the first run. `NGAYTAO` not four digits fails before any output.
   Rationale: real blank template rows, not placeholder text; silent empty cells and malformed unnamespaced text are avoided.
+
+- 2026-12-14 | Pricequote fill: copy `BG.xlsx`, rewrite sheet1 inline strings, one row per quote line (template rows 16-17), totals from `TONGGIA_QUANT`, shift rows/merges when line count differs. `TENNV_NV`/`SDT_NV` required; `Có giá trị đến` stays blank.
+  Rationale: template file never edited in place; numeric cells keep template styles; no invented validity period or pricing rules. Pack returns BG first, then the 3 `.docx`.

@@ -28,8 +28,8 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 ## M3 - Quote engine & documents
 - [ ] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals).
 - [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing.
-- [~] Fill clean `.xlsx` template. Template ready at `sample/templates/BG.xlsx`; fill + output mapping pending. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
-- [~] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Docx fields + render verified; `.xlsx` fill pending. `NGAYTAO`=`DDMM`. `TENCONGTY_KHACH` (falls back to `CUSTOMER_SLUG`). No invented fields.
+- [x] Fill clean `.xlsx` template. Implemented in `src/documents.rs`: fills shared fields, product lines, and totals; `Có giá trị đến` blank. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
+- [x] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Fields + render verified. `NGAYTAO`=`DDMM`. `TENCONGTY_KHACH` (falls back to `CUSTOMER_SLUG`). No invented fields.
 - [~] Step 3 after finalized pricequote: shared insert-field webpage; generate HĐMB + DNTT + BBBG `.docx`. Fill shared customer info once. `TENCONGTY_KHACH`, `NAM`, contract number, ký ngày/tháng/năm shared. HĐMB price table + totals + customer info; DNTT totals + customer info; BBBG customer info + checklist. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`. No BBBG price table.
 - [~] Render per-file previews for pricequote + HĐMB + DNTT + BBBG. Optional PDF + Download All via shared LibreOffice renderer; originals + PDFs. Cloud-neutral Docker; no provider.
 - [ ] Checkpoint: `.xlsx` pricequote + HĐMB + DNTT + BBBG `.docx` reproduced; totals match; every template field verified; shared fields fill all outputs; previews match; optional PDFs render. No extra outputs.
