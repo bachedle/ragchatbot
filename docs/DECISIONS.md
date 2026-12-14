@@ -56,3 +56,9 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-14 | Pricequote fill: copy `BG.xlsx`, rewrite sheet1 inline strings, one row per quote line (template rows 16-17), totals from `TONGGIA_QUANT`, shift rows/merges when line count differs. `TENNV_NV`/`SDT_NV` required; `Có giá trị đến` stays blank.
   Rationale: template file never edited in place; numeric cells keep template styles; no invented validity period or pricing rules. Pack returns BG first, then the 3 `.docx`.
+
+- 2026-12-14 | `find_product` demo first: lexical `ModelProvider` over embedded `data/products.json` (8 Windows/Office records, placeholder `MS365-*`/`OFFICE-*`/`WIN11-*` SKUs). Returns max 3 `{sku, product_name, source_doc}`; no prose or pricing. `MODEL_PROVIDER=jev` fails fast until the endpoint contract and key are verified.
+  Rationale: demo needs deterministic VN/EN matching now; real catalog import and Jev stay deferred, with no guessed API or invented prices. Added `serde_json` (catalog) and `unicode-normalization` (diacritic folding).
+
+- 2026-12-14 | Real catalog: `data/products.json` mapped from `data/win-office.xlsx` (43 Windows/Office SKUs, `SOOF*`/`SOWI*`, `source_doc` row locators). The sheet has no price, discount, bundle or bonus-free columns, so no pricing rules were derived. Jev deferred: TypeSafe has no free tier or trial credit.
+  Rationale: use the real SKUs and names instead of placeholders; keep `win-office.xlsx` reference-only; invent nothing for Step 4 pricing.

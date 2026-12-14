@@ -2,6 +2,8 @@
 
 Small milestones. Check off tasks; add notes only when needed. Verify before marking done.
 
+Priority (2026-12-14): demo `find_product` (M4) before remaining M3 pricing and M5 UI.
+
 ## M0 - Baseline (this session)
 - [x] Create `AGENTS.md` governance rules.
 - [x] Create `.opencode/skills/recall/SKILL.md` and `.opencode/skills/handover/SKILL.md`.
@@ -35,11 +37,11 @@ Small milestones. Check off tasks; add notes only when needed. Verify before mar
 - [ ] Checkpoint: `.xlsx` pricequote + HĐMB + DNTT + BBBG `.docx` reproduced; totals match; every template field verified; shared fields fill all outputs; previews match; optional PDFs render. No extra outputs.
 
 ## M4 - Need-to-product recommendation (`find_product`)
-- [ ] Ingest product docs; chunk/index retrieval. MVP products: Windows/Office. Long-run: everything sold.
-- [ ] Retrieve trusted candidates; match up to 3 products for a need. Structured output `[{sku, product_name, source_doc}]`. `source_doc={file_or_url, locator, snippet}`. No pricing/promo inference.
-- [ ] `ModelProvider`; `MODEL_PROVIDER=lexical|jev`. `LexicalProvider`; optional `JevProvider`. Lexical matching needs no paid key.
-- [ ] Jev `noul` per retrieved candidate + `any_product_matches`. Rust ranks probabilities; returns at most 3 trusted `sku`, `product_name`, `source_doc`. Optional `JEV_ENDPOINT`, `JEV_MODEL`, `TYPESAFE_API_KEY`. `JEV_MODEL=jev-latest`. `JEV_ENDPOINT=https://api.typesafe.ai/v1/systemone`.
-- [ ] English UI; Vietnamese or English input. Test Vietnamese + English. No translation provider unless tests fail. Local embeddings deferred until lexical matching proves insufficient.
+- [~] Ingest product docs; chunk/index retrieval. Real catalog mapped from `data/win-office.xlsx` (43 Windows/Office SKUs); automated import pending.
+- [x] Retrieve trusted candidates; match up to 3 products for a need. Structured output `[{sku, product_name, source_doc}]`. `source_doc={file_or_url, locator, snippet}`. No pricing/promo inference. Implemented in `src/find_product.rs` over the real catalog.
+- [x] `ModelProvider`; `MODEL_PROVIDER=lexical|jev`. `LexicalProvider` done; `jev` fails fast until a verified adapter exists. Lexical matching needs no paid key.
+- [~] Jev `noul` per retrieved candidate + `any_product_matches`. Deferred: TypeSafe has no free tier or trial credit, so the paid adapter waits for a key. Rust ranks probabilities; returns at most 3 trusted `sku`, `product_name`, `source_doc`.
+- [~] English UI; Vietnamese or English input. VN/EN lexical tests pass; UI is M5. No translation provider unless tests fail.
 - [ ] Checkpoint: real queries return up to 3 + no-match cases + accurate sources. Limited-time `jev-1.13-free` only if available. Optional paid TypeSafe Jev. No other intents in MVP.
 
 ## M5 - Web UI

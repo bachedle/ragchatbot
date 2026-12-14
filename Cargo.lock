@@ -913,9 +913,11 @@ dependencies = [
  "axum",
  "regex",
  "serde",
+ "serde_json",
  "sqlx",
  "tokio",
  "tower-http",
+ "unicode-normalization",
  "xmltree",
  "zip",
 ]

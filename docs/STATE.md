@@ -1,7 +1,7 @@
 # State
 
 ## Milestone
-Revised M3: clean templates, `.docx` rendering, and `.xlsx` pricequote fill are done. Quote schema + deterministic pricing remain. Previous checkpoint `b5501b1`.
+`find_product` runs on the real Windows/Office catalog mapped from `data/win-office.xlsx`. Real price list, pricing rules, Jev and M5 UI remain.
 
 ## Completed
 - Clean templates in `sample/templates`: `BG.xlsx`, `HDMB.docx`, `DNTT.docx`, `BBBG.docx`. Derived from the committed `sample/` references; originals untouched.
@@ -11,16 +11,18 @@ Revised M3: clean templates, `.docx` rendering, and `.xlsx` pricequote fill are 
 - Blank template rows get a namespaced `<w:t>` on render (scrubbed rows kept run formatting but no text node).
 - `BG.xlsx` pricequote renderer copies the template, fills inline-string fields, replaces the 2 product rows with one row per quote line (totals row and merges shift when line count differs), and writes `TONGGIA_QUANT` into the total cell. `Có giá trị đến` stays blank.
 - `POST /api/documents` returns the `.xlsx` first, then HĐMB/DNTT/BBBG `.docx`. `TENNV_NV` and `SDT_NV` are now required insert fields.
-- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (7 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
+- `find_product` in `src/find_product.rs`: lexical `ModelProvider` (VN/EN diacritic folding), max 3 `{sku, product_name, source_doc}` over `data/products.json` (43 real SKUs from `data/win-office.xlsx`). `POST /api/find_product`; `MODEL_PROVIDER=lexical` default, `jev` fails fast. No prose or pricing.
+- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (14 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
 
 ## Not implemented
-- Quote schema; pricing engine; promotions/bundles/bonus lines.
+- Automated catalog import (M2): `data/products.json` is mapped from `data/win-office.xlsx` by a one-shot script; the sheet stays reference-only.
+- Pricing, discount, bundle or bonus-free rules: none exist in `win-office.xlsx`, so none were derived. `MODEL_PROVIDER=jev` adapter needs a paid key. Quote schema; pricing engine; promotions/bundles/bonus lines.
 - `BG.xlsx` `Có giá trị đến` is blank: quote validity period rule not decided.
 - Shared insert-field webpage, per-file preview/PDF/Download All UI (M5).
 
 ## Blockers
-- Real product/price list + 2-3 sample quotes (VN/EN).
+- Real price list + 2-3 sample quotes (VN/EN). Product catalog is now imported from `data/win-office.xlsx`.
 - PostgreSQL host + TLS + backups; no cloud provider.
 
 ## Next
-Define quote schema + deterministic pricing/promotions/bundles/bonus lines, then M5 UI. `.xlsx` fill and `.docx` rendering are done; run checks and commit this checkpoint.
+Step 2: job-scoped output URLs and `GET /api/documents/{job}/{file}` for previews and downloads. Then quote schema and pricing, then M5 UI.

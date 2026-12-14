@@ -9,6 +9,7 @@ FROM rust:1.100-slim-bookworm AS backend
 WORKDIR /app
 COPY Cargo.toml Cargo.lock ./
 COPY src ./src
+COPY data ./data
 RUN cargo build --release
 
 FROM debian:bookworm-slim
