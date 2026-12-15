@@ -71,3 +71,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-15 | Quote schema: `src/quote.rs` `Quote { customer, lines }`; money is integer VND (`u64`), line discount is optional percent rounded down, totals are Rust-computed. `POST /api/documents` takes `{fields, quote, include_pdf}` and derives `DONG_BAO_GIA` + `TONGGIA_QUANT` from the quote. Promotions/bundles/bonus lines deferred (no rules in `win-office.xlsx`); `TONGGIA_TEXT` stays caller-supplied.
   Rationale: integer VND avoids float rounding; one Rust total rule; zero LLM pricing. No invented promotion rules or amount-in-words wording.
+
+- 2026-12-15 | Frontend: two ribbon windows ("Find", "Quote & Documents"), notebook theme (cream paper, ink text, Patrick Hand headings, Be Vietnam Pro/Noto Sans body+inputs, inline-SVG wobbly borders, hard offset shadows). No router or state library. PDF previews are pack-wide (`include_pdf`) and embedded per file when present.
+  Rationale: English labels with Vietnamese-safe input fonts; previews embed LibreOffice PDFs so the template fonts stay unchanged. Per-file PDF generation would need a backend change, so it is deferred.

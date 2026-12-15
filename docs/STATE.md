@@ -1,7 +1,7 @@
 # State
 
 ## Milestone
-`find_product` runs on the real Windows/Office catalog mapped from `data/win-office.xlsx`. Real price list, pricing rules, Jev and M5 UI remain.
+`find_product` runs on the real Windows/Office catalog mapped from `data/win-office.xlsx`. The two-window UI is built and compiles. Real price list, pricing rules, Jev and browser-level verification remain.
 
 ## Completed
 - Clean templates in `sample/templates`: `BG.xlsx`, `HDMB.docx`, `DNTT.docx`, `BBBG.docx`. Derived from the committed `sample/` references; originals untouched.
@@ -13,6 +13,7 @@
 - `POST /api/documents` renders into a job folder and returns `{name, url, pdf_url}`; `GET /api/documents/{job}/{file}` serves originals and PDFs with traversal checks. `TENNV_NV` and `SDT_NV` are required insert fields.
 - `find_product` in `src/find_product.rs`: lexical `ModelProvider` with BM25 term weighting (std only), VN/EN diacritic folding, max 3 `{sku, product_name, source_doc}` over `data/products.json` (43 real SKUs from `data/win-office.xlsx`). `POST /api/find_product`; `MODEL_PROVIDER=lexical` default, `jev` fails fast (paid key). No prose or pricing.
 - `Quote` in `src/quote.rs`: typed customer + line items (qty, unit price, optional discount percent) with deterministic `u64` VND totals, `DONG_BAO_GIA` mapping, and insert-field mapping. `POST /api/documents` takes `{fields, quote, include_pdf}`; discount rounds down. Promotions/bundles/bonus lines deferred, the real sheet has no rules.
+- Two-window UI in `frontend/`: notebook ribbon ("Find", "Quote & Documents", collapses under 768px), product cards, line table with qty/price/discount/totals, customer + document fields, PDF previews, Download All, sticky total strip. `npm run build` passes; browser run pending.
 - Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (26 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
 
 ## Not implemented
@@ -26,4 +27,4 @@
 - PostgreSQL host + TLS + backups; no cloud provider.
 
 ## Next
-Step 5: the two-window UI (notebook ribbon, English labels, Vietnamese-safe inputs). Then Step 6 verification.
+Step 6: verify end to end in a browser with the API and PostgreSQL running, then final checks and handover.

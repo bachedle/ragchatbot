@@ -45,8 +45,8 @@ Priority (2026-12-14): demo `find_product` (M4) before remaining M3 pricing and 
 - [ ] Checkpoint: real queries return up to 3 + no-match cases + accurate sources. Optional paid TypeSafe Jev only; no free-tier dependency. No other intents in MVP.
 
 ## M5 - Web UI
-- [ ] Quote builder screen (customer info, line items, qty, apply rules, totals, export).
-- [ ] Chat/lookup panel that can add selected product to quote.
+- [x] Quote builder screen (customer info, line items, qty, apply rules, totals, export). Built in `frontend/`; browser checkpoint pending.
+- [x] Chat/lookup panel that can add selected product to quote. Find window with product cards.
 - [ ] Import/upload screen for price lists/docs.
 - [ ] Checkpoint: end-to-end manual quote from UI.
 
