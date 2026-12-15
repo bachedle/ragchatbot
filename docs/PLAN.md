@@ -28,8 +28,8 @@ Priority (2026-12-14): demo `find_product` (M4) before remaining M3 pricing and 
 - [ ] Checkpoint: sample list imported; product lookup returns top candidates.
 
 ## M3 - Quote engine & documents
-- [ ] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals).
-- [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing.
+- [x] Define quote schema (customer, seller, date, lines, qty, unit price, discount/promo rule, bonus lines, totals). `src/quote.rs`: `Quote { customer, lines }`, `u64` VND totals, optional per-line discount percent. Seller/date stay in shared fields.
+- [ ] Deterministic rules engine for promotions/discounts/bundles/bonus-free items (data-driven rules). Bonus items are free lines. Zero LLM pricing. Deferred: `win-office.xlsx` contains no pricing or promotion rules.
 - [x] Fill clean `.xlsx` template. Implemented in `src/documents.rs`: fills shared fields, product lines, and totals; `Có giá trị đến` blank. Output filename `<NGAYTAO>01.BG.<CUSTOMER_NAME>-20.HACOM.<YEAR_OF_MAKING>_<SELLER_NAME>_20_<SELLER_ID>.xlsx`. Seller `LeHuuBach`, id `7158`.
 - [x] Clean templates: BG `.xlsx` + HĐMB/DNTT/BBBG `.docx`. Fields + render verified. `NGAYTAO`=`DDMM`. `TENCONGTY_KHACH` (falls back to `CUSTOMER_SLUG`). No invented fields.
 - [~] Step 3 after finalized pricequote: shared insert-field webpage; generate HĐMB + DNTT + BBBG `.docx`. Fill shared customer info once. `TENCONGTY_KHACH`, `NAM`, contract number, ký ngày/tháng/năm shared. HĐMB price table + totals + customer info; DNTT totals + customer info; BBBG customer info + checklist. BBBG `Tình trạng thiết bị`=`Mới 100% hoạt động tốt`. No BBBG price table.

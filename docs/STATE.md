@@ -12,7 +12,8 @@
 - `BG.xlsx` pricequote renderer copies the template, fills inline-string fields, replaces the 2 product rows with one row per quote line (totals row and merges shift when line count differs), and writes `TONGGIA_QUANT` into the total cell. `Có giá trị đến` stays blank.
 - `POST /api/documents` renders into a job folder and returns `{name, url, pdf_url}`; `GET /api/documents/{job}/{file}` serves originals and PDFs with traversal checks. `TENNV_NV` and `SDT_NV` are required insert fields.
 - `find_product` in `src/find_product.rs`: lexical `ModelProvider` with BM25 term weighting (std only), VN/EN diacritic folding, max 3 `{sku, product_name, source_doc}` over `data/products.json` (43 real SKUs from `data/win-office.xlsx`). `POST /api/find_product`; `MODEL_PROVIDER=lexical` default, `jev` fails fast (paid key). No prose or pricing.
-- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (21 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
+- `Quote` in `src/quote.rs`: typed customer + line items (qty, unit price, optional discount percent) with deterministic `u64` VND totals, `DONG_BAO_GIA` mapping, and insert-field mapping. `POST /api/documents` takes `{fields, quote, include_pdf}`; discount rounds down. Promotions/bundles/bonus lines deferred, the real sheet has no rules.
+- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (26 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
 
 ## Not implemented
 - Automated catalog import (M2): `data/products.json` is mapped from `data/win-office.xlsx` by a one-shot script; the sheet stays reference-only.
@@ -25,4 +26,4 @@
 - PostgreSQL host + TLS + backups; no cloud provider.
 
 ## Next
-Step 4: quote schema and totals in Rust. Then the two-window UI (M5) and final verification.
+Step 5: the two-window UI (notebook ribbon, English labels, Vietnamese-safe inputs). Then Step 6 verification.

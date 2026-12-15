@@ -1,5 +1,6 @@
 mod documents;
 mod find_product;
+mod quote;
 
 use std::{
     hash::{BuildHasher, Hasher},
@@ -20,10 +21,9 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-use documents::{
-    DONG_BAO_GIA, SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs,
-};
+use documents::{SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs};
 use find_product::{LexicalProvider, ModelProvider, ProductMatch, find_products};
+use quote::Quote;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::services::ServeDir;
 
@@ -63,7 +63,7 @@ async fn health() -> &'static str {
 #[derive(Deserialize)]
 struct DocumentPackRequest {
     fields: SharedInsertFields,
-    lines: Vec<DONG_BAO_GIA>,
+    quote: Quote,
     include_pdf: bool,
 }
 
@@ -121,9 +121,11 @@ async fn render_documents(
     let job = new_job_id();
     let output_dir = documents_root().join(&job);
     let template_dir = PathBuf::from("sample/templates");
-    let originals =
-        render_document_pack(&template_dir, &output_dir, &request.fields, &request.lines)
-            .map_err(|error| error.to_string())?;
+    let mut fields = request.fields;
+    fields.extend(request.quote.insert_fields());
+    let lines = request.quote.to_dong_bao_gia();
+    let originals = render_document_pack(&template_dir, &output_dir, &fields, &lines)
+        .map_err(|error| error.to_string())?;
     let rendered = render_previews_and_optional_pdfs(&originals, &output_dir, request.include_pdf)
         .map_err(|error| error.to_string())?;
     Ok(Json(
@@ -292,15 +294,7 @@ mod tests {
 
     fn test_fields() -> SharedInsertFields {
         [
-            ("TENDAYDUCONGTY_KHACH", "CÔNG TY KIỂM TRA"),
-            ("DIACHI_KHACH", "123 Đường Kiểm Tra"),
-            ("MST_KHACH", "0123456789"),
-            ("TENDAIDIEN_KHACH", "Nguyễn Văn A"),
-            ("CHUCVU_KHACH", "Giám đốc"),
-            ("NGUOINHAN_KHACH", "Nguyễn Văn B"),
-            ("SDTNGUOINHAN_KHACH", "0900000000"),
-            ("TONGGIA_QUANT", "10.000.000"),
-            ("TONGGIA_TEXT", "Mười triệu đồng"),
+            ("TONGGIA_TEXT", "Mười bốn triệu bốn trăm nghìn đồng"),
             ("NAM", "2026"),
             ("NGAYTAO", "1209"),
             ("TENCONGTY_KHACH", "congtykhach"),
@@ -312,32 +306,66 @@ mod tests {
         .collect()
     }
 
-    fn test_lines() -> Vec<DONG_BAO_GIA> {
-        vec![DONG_BAO_GIA {
-            THONG_TIN_SP: "Microsoft 365 Business Basic".into(),
-            DON_GIA: "8.000.000".into(),
-            SO_LUONG: "1".into(),
-            THANH_TIEN: "8.000.000".into(),
-            BAO_HANH: "".into(),
-        }]
+    fn test_quote() -> Quote {
+        Quote {
+            customer: quote::Customer {
+                company_name: "CÔNG TY KIỂM TRA".into(),
+                address: "123 Đường Kiểm Tra".into(),
+                tax_id: "0123456789".into(),
+                representative: "Nguyễn Văn A".into(),
+                position: "Giám đốc".into(),
+                delivery_address: Some("456 Đường Giao".into()),
+                receiver: None,
+                receiver_phone: None,
+            },
+            lines: vec![quote::QuoteLine {
+                product_name: "Microsoft 365 Business Basic".into(),
+                quantity: 2,
+                unit_price: 8_000_000,
+                discount_percent: Some(10),
+                warranty: Some("12 tháng".into()),
+            }],
+        }
     }
 
     #[tokio::test]
     async fn documents_render_into_a_job_folder_and_are_served() {
+        let template = PathBuf::from("sample/templates/BG.xlsx");
+        let template_before = std::fs::read(&template).expect("template should read");
         let Json(files) = render_documents(Json(DocumentPackRequest {
             fields: test_fields(),
-            lines: test_lines(),
+            quote: test_quote(),
             include_pdf: false,
         }))
         .await
         .expect("document pack should render");
         assert_eq!(files.len(), 4);
+        assert_eq!(
+            std::fs::read(&template).expect("template should read"),
+            template_before
+        );
         let job = files[0]
             .url
             .strip_prefix("/api/documents/")
             .and_then(|rest| rest.split('/').next())
             .expect("url should carry a job id")
             .to_string();
+
+        use std::io::Read;
+        let pricequote = documents_root().join(&job).join(&files[0].name);
+        let mut archive = zip::ZipArchive::new(
+            std::fs::File::open(&pricequote).expect("pricequote should exist"),
+        )
+        .expect("pricequote should be a zip");
+        let mut sheet = String::new();
+        archive
+            .by_name("xl/worksheets/sheet1.xml")
+            .expect("pricequote should have a sheet")
+            .read_to_string(&mut sheet)
+            .expect("sheet should read");
+        // 2 x 8.000.000 less 10% = 14.400.000, from the typed Quote.
+        assert!(sheet.contains("14400000"), "sheet total missing");
+        assert!(sheet.contains("Trần Thị B"), "seller name missing");
 
         for file in &files {
             assert!(file.url.is_ascii());

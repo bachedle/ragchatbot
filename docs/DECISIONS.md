@@ -68,3 +68,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-15 | Document delivery: each `POST /api/documents` renders into `<tmp>/ragchatbot-documents/<16-hex job>/` and returns `{name, url, pdf_url}`. `GET /api/documents/{job}/{file}` serves originals and `pdf/` files after hex-job, filename and canonical-path checks; slug/`NAM` reject separators, `..` and control chars.
   Rationale: browser-reachable previews/downloads without exposing a static directory; std-only job ids; generated output is never committed.
+
+- 2026-12-15 | Quote schema: `src/quote.rs` `Quote { customer, lines }`; money is integer VND (`u64`), line discount is optional percent rounded down, totals are Rust-computed. `POST /api/documents` takes `{fields, quote, include_pdf}` and derives `DONG_BAO_GIA` + `TONGGIA_QUANT` from the quote. Promotions/bundles/bonus lines deferred (no rules in `win-office.xlsx`); `TONGGIA_TEXT` stays caller-supplied.
+  Rationale: integer VND avoids float rounding; one Rust total rule; zero LLM pricing. No invented promotion rules or amount-in-words wording.
