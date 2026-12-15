@@ -104,16 +104,21 @@ fn app(state: AppState) -> Router {
         .fallback_service(ServeDir::new("frontend/dist"))
 }
 
+fn provider_from_name(name: &str) -> AppResult<Arc<dyn ModelProvider>> {
+    match name {
+        "lexical" => Ok(Arc::new(LexicalProvider)),
+        "jev" => Err(
+            "MODEL_PROVIDER=jev needs a TypeSafe API key with prepaid credit; use MODEL_PROVIDER=lexical for the free path"
+                .into(),
+        ),
+        other => Err(format!("unknown MODEL_PROVIDER {other}").into()),
+    }
+}
+
 #[tokio::main]
 async fn main() -> AppResult<()> {
     let config = Config::from_env()?;
-    let provider: Arc<dyn ModelProvider> = match config.model_provider.as_str() {
-        "lexical" => Arc::new(LexicalProvider),
-        "jev" => {
-            return Err("MODEL_PROVIDER=jev is not implemented; use MODEL_PROVIDER=lexical".into());
-        }
-        other => return Err(format!("unknown MODEL_PROVIDER {other}").into()),
-    };
+    let provider = provider_from_name(&config.model_provider)?;
     let _db = PgPoolOptions::new().connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
     axum::serve(listener, app(AppState { provider })).await?;
@@ -145,5 +150,15 @@ mod tests {
         assert!(!matches.is_empty());
         assert!(matches.len() <= 3);
         assert!(matches.iter().all(|entry| !entry.product_name.is_empty()));
+    }
+
+    #[test]
+    fn provider_selection_keeps_lexical_free_and_jev_fail_fast() {
+        assert!(provider_from_name("lexical").is_ok());
+        let Err(error) = provider_from_name("jev") else {
+            panic!("jev without a paid key should fail fast");
+        };
+        assert!(error.to_string().contains("prepaid credit"));
+        assert!(provider_from_name("other").is_err());
     }
 }

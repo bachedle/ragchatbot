@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
@@ -7,6 +7,8 @@ use crate::AppResult;
 
 const CATALOG_JSON: &str = include_str!("../data/products.json");
 const MAX_MATCHES: usize = 3;
+const BM25_K1: f32 = 1.2;
+const BM25_B: f32 = 0.75;
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct SourceDoc {
@@ -40,11 +42,125 @@ impl ModelProvider for LexicalProvider {
     fn rank(&self, query: &str, candidates: &[ProductRecord]) -> Vec<f32> {
         let normalized = normalize(query);
         let query_tokens = tokens(&normalized).collect::<Vec<_>>();
+        let query_set = query_tokens.iter().copied().collect::<BTreeSet<_>>();
+        let documents = candidates
+            .iter()
+            .map(DocumentTerms::from_record)
+            .collect::<Vec<_>>();
+        let stats = Bm25Stats::new(&documents);
         candidates
             .iter()
-            .map(|record| lexical_score(&query_tokens, record))
+            .zip(&documents)
+            .map(|(record, document)| {
+                if !qualifies(&query_tokens, &query_set, record) {
+                    return 0.0;
+                }
+                let score = stats.score(&query_tokens, document);
+                score / (score + 5.0)
+            })
             .collect()
     }
+}
+
+struct DocumentTerms {
+    frequencies: BTreeMap<String, f32>,
+    length: f32,
+}
+
+impl DocumentTerms {
+    fn from_record(record: &ProductRecord) -> Self {
+        let mut frequencies: BTreeMap<String, f32> = BTreeMap::new();
+        let name = normalize(&record.product_name);
+        for token in tokens(&name) {
+            // A product-name term is a stronger signal than a keyword term.
+            *frequencies.entry(token.to_string()).or_insert(0.0) += 2.0;
+        }
+        for keyword in &record.keywords {
+            let keyword = normalize(keyword);
+            for token in tokens(&keyword) {
+                *frequencies.entry(token.to_string()).or_insert(0.0) += 1.0;
+            }
+        }
+        let length = frequencies.values().sum();
+        Self {
+            frequencies,
+            length,
+        }
+    }
+}
+
+struct Bm25Stats {
+    document_frequency: BTreeMap<String, usize>,
+    average_length: f32,
+    documents: usize,
+}
+
+impl Bm25Stats {
+    fn new(documents: &[DocumentTerms]) -> Self {
+        let mut document_frequency: BTreeMap<String, usize> = BTreeMap::new();
+        for document in documents {
+            for term in document.frequencies.keys() {
+                *document_frequency.entry(term.clone()).or_insert(0) += 1;
+            }
+        }
+        let average_length = if documents.is_empty() {
+            1.0
+        } else {
+            documents
+                .iter()
+                .map(|document| document.length)
+                .sum::<f32>()
+                / documents.len() as f32
+        };
+        Self {
+            document_frequency,
+            average_length: average_length.max(1.0),
+            documents: documents.len(),
+        }
+    }
+
+    fn idf(&self, term: &str) -> f32 {
+        let frequency = self.document_frequency.get(term).copied().unwrap_or(0) as f32;
+        (1.0 + (self.documents as f32 - frequency + 0.5) / (frequency + 0.5)).ln()
+    }
+
+    fn score(&self, query_tokens: &[&str], document: &DocumentTerms) -> f32 {
+        let mut score = 0.0;
+        for term in query_tokens {
+            let frequency = document.frequencies.get(*term).copied().unwrap_or(0.0);
+            if frequency == 0.0 {
+                continue;
+            }
+            let normalization = frequency
+                + BM25_K1 * (1.0 - BM25_B + BM25_B * document.length / self.average_length);
+            score += self.idf(term) * frequency * (BM25_K1 + 1.0) / normalization;
+        }
+        score
+    }
+}
+
+fn qualifies(query_tokens: &[&str], query_set: &BTreeSet<&str>, record: &ProductRecord) -> bool {
+    let name = normalize(&record.product_name);
+    let name_tokens = tokens(&name).collect::<BTreeSet<_>>();
+    let name_hits = query_tokens
+        .iter()
+        .filter(|token| name_tokens.contains(**token))
+        .count();
+    let mut phrase_hit = false;
+    let mut keyword_hits = BTreeSet::new();
+    for keyword in &record.keywords {
+        let keyword = normalize(keyword);
+        if keyword.is_empty() {
+            continue;
+        }
+        phrase_hit |= contains_phrase(query_tokens, &keyword);
+        for token in tokens(&keyword) {
+            if query_set.contains(token) {
+                keyword_hits.insert(token.to_string());
+            }
+        }
+    }
+    phrase_hit || name_hits > 0 || keyword_hits.len() >= 2
 }
 
 pub fn find_products(query: &str, provider: &dyn ModelProvider) -> AppResult<Vec<ProductMatch>> {
@@ -69,48 +185,6 @@ pub fn find_products(query: &str, provider: &dyn ModelProvider) -> AppResult<Vec
             source_doc: record.source_doc,
         })
         .collect())
-}
-
-fn lexical_score(query_tokens: &[&str], record: &ProductRecord) -> f32 {
-    let query_set = query_tokens.iter().copied().collect::<BTreeSet<_>>();
-    let name = normalize(&record.product_name);
-    let name_tokens = tokens(&name).collect::<BTreeSet<_>>();
-    let mut score = 0.0f32;
-    let mut name_hits = 0;
-    let mut phrase_hit = false;
-    let mut keyword_hits = BTreeSet::new();
-
-    for keyword in &record.keywords {
-        let keyword = normalize(keyword);
-        if keyword.is_empty() {
-            continue;
-        }
-        if contains_phrase(query_tokens, &keyword) {
-            phrase_hit = true;
-            score += keyword.split_whitespace().count() as f32;
-        }
-        for token in tokens(&keyword) {
-            if query_set.contains(token) {
-                keyword_hits.insert(token.to_string());
-            }
-        }
-    }
-    for token in query_tokens {
-        if name_tokens.contains(token) {
-            name_hits += 1;
-            score += 2.0;
-        }
-    }
-    if !phrase_hit && name_hits == 0 && keyword_hits.len() < 2 {
-        return 0.0;
-    }
-    score += keyword_hits.len() as f32;
-
-    if score == 0.0 {
-        0.0
-    } else {
-        score / (score + 5.0)
-    }
 }
 
 fn contains_phrase(query_tokens: &[&str], phrase: &str) -> bool {
@@ -201,6 +275,14 @@ mod tests {
                 .iter()
                 .all(|entry| entry.product_name.contains("Windows"))
         );
+    }
+
+    #[test]
+    fn ranks_distinctive_terms_first() {
+        let sql = search("sql server");
+        assert!(sql[0].product_name.contains("SQL Server"));
+        let teams = search("teams rooms pro");
+        assert!(teams[0].product_name.contains("Teams Rooms Pro"));
     }
 
     #[test]

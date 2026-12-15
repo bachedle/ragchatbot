@@ -11,8 +11,8 @@
 - Blank template rows get a namespaced `<w:t>` on render (scrubbed rows kept run formatting but no text node).
 - `BG.xlsx` pricequote renderer copies the template, fills inline-string fields, replaces the 2 product rows with one row per quote line (totals row and merges shift when line count differs), and writes `TONGGIA_QUANT` into the total cell. `Có giá trị đến` stays blank.
 - `POST /api/documents` returns the `.xlsx` first, then HĐMB/DNTT/BBBG `.docx`. `TENNV_NV` and `SDT_NV` are now required insert fields.
-- `find_product` in `src/find_product.rs`: lexical `ModelProvider` (VN/EN diacritic folding), max 3 `{sku, product_name, source_doc}` over `data/products.json` (43 real SKUs from `data/win-office.xlsx`). `POST /api/find_product`; `MODEL_PROVIDER=lexical` default, `jev` fails fast. No prose or pricing.
-- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (14 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
+- `find_product` in `src/find_product.rs`: lexical `ModelProvider` with BM25 term weighting (std only), VN/EN diacritic folding, max 3 `{sku, product_name, source_doc}` over `data/products.json` (43 real SKUs from `data/win-office.xlsx`). `POST /api/find_product`; `MODEL_PROVIDER=lexical` default, `jev` fails fast (paid key). No prose or pricing.
+- Verified: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test` (16 passed), `git diff --check`. LibreOffice rendered the 3 `.docx` + generated `BG.xlsx`; BG output has correct lines/totals, blank validity, 2 pages at 612x792.
 
 ## Not implemented
 - Automated catalog import (M2): `data/products.json` is mapped from `data/win-office.xlsx` by a one-shot script; the sheet stays reference-only.
@@ -25,4 +25,4 @@
 - PostgreSQL host + TLS + backups; no cloud provider.
 
 ## Next
-Step 2: job-scoped output URLs and `GET /api/documents/{job}/{file}` for previews and downloads. Then quote schema and pricing, then M5 UI.
+Step 3: job-scoped output URLs and `GET /api/documents/{job}/{file}` for previews and downloads. Then quote schema and pricing, then M5 UI.

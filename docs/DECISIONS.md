@@ -62,3 +62,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-14 | Real catalog: `data/products.json` mapped from `data/win-office.xlsx` (43 Windows/Office SKUs, `SOOF*`/`SOWI*`, `source_doc` row locators). The sheet has no price, discount, bundle or bonus-free columns, so no pricing rules were derived. Jev deferred: TypeSafe has no free tier or trial credit.
   Rationale: use the real SKUs and names instead of placeholders; keep `win-office.xlsx` reference-only; invent nothing for Step 4 pricing.
+
+- 2026-12-15 | Free-first matching: BM25 term weighting in `LexicalProvider` (std collections only, no new crate). `MODEL_PROVIDER=lexical` stays default; `jev` fails fast since a TypeSafe key needs prepaid credit, and no limited-time Zen offer is a dependency.
+  Rationale: Jev has no free tier or trial credit; the same `find_product` usage stays free, deterministic and offline until a paid key is provided.
