@@ -48,7 +48,7 @@ Priority (2026-12-14): demo `find_product` (M4) before remaining M3 pricing and 
 - [x] Quote builder screen (customer info, line items, qty, apply rules, totals, export). Built in `frontend/`; browser checkpoint pending.
 - [x] Chat/lookup panel that can add selected product to quote. Find window with product cards.
 - [ ] Import/upload screen for price lists/docs.
-- [ ] Checkpoint: end-to-end manual quote from UI.
+- [x] Checkpoint: end-to-end manual quote from UI. Verified headless (Playwright): find, add, generate, preview, download.
 
 ## M6 - Web packaging + deployment
 - [ ] Package backend + built React UI as a cloud-neutral container; document env + run/backup steps. No cloud provider.

@@ -74,3 +74,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-15 | Frontend: two ribbon windows ("Find", "Quote & Documents"), notebook theme (cream paper, ink text, Patrick Hand headings, Be Vietnam Pro/Noto Sans body+inputs, inline-SVG wobbly borders, hard offset shadows). No router or state library. PDF previews are pack-wide (`include_pdf`) and embedded per file when present.
   Rationale: English labels with Vietnamese-safe input fonts; previews embed LibreOffice PDFs so the template fonts stay unchanged. Per-file PDF generation would need a backend change, so it is deferred.
+
+- 2026-12-15: PDF previews keep the template fonts through LibreOffice. Times New Roman is substituted by Liberation Serif (metric-compatible), with DejaVu Sans for a few glyphs; `fonts-liberation` stays the only font package in the image.
+  Rationale: no proprietary Microsoft font is added. The substitution was verified on the rendered HĐMB, DNTT, BBBG and BG PDFs, and no unexpected whole-document fallback appeared.
