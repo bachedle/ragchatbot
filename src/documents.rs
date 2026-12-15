@@ -139,6 +139,20 @@ pub fn render_document_pack(
         .or_else(|| shared.get("CUSTOMER_SLUG"))
         .ok_or("missing required insert field TENCONGTY_KHACH or CUSTOMER_SLUG")?;
     let nam = require(shared, "NAM")?;
+    for (key, value) in [
+        ("TENCONGTY_KHACH/CUSTOMER_SLUG", customer_slug),
+        ("NAM", nam),
+    ] {
+        if value.contains(['/', '\\'])
+            || value.contains("..")
+            || value.chars().any(char::is_control)
+        {
+            return Err(format!(
+                "{key} must not contain path separators, '..' or control characters"
+            )
+            .into());
+        }
+    }
     let ngaytao01 = format!("{ngaytao}01");
 
     // Signature dates default to the quote creation date (NGAYTAO is DDMM).
@@ -1347,6 +1361,23 @@ mod tests {
             .expect_err("invalid NGAYTAO should fail");
         if !error.to_string().contains("DDMM") {
             panic!("unexpected error: {error}");
+        }
+    }
+
+    #[test]
+    fn rejects_customer_slug_with_path_separators() {
+        let template_dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("sample")
+            .join("templates");
+        for (key, value) in [("TENCONGTY_KHACH", "../escape"), ("NAM", "2026/01")] {
+            let mut shared = test_shared();
+            shared.insert(key.into(), value.into());
+            let error = render_document_pack(&template_dir, Path::new("unused"), &shared, &[])
+                .expect_err("unsafe file component should fail");
+            assert!(
+                error.to_string().contains("must not contain"),
+                "unexpected error: {error}"
+            );
         }
     }
 

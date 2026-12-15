@@ -65,3 +65,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-15 | Free-first matching: BM25 term weighting in `LexicalProvider` (std collections only, no new crate). `MODEL_PROVIDER=lexical` stays default; `jev` fails fast since a TypeSafe key needs prepaid credit, and no limited-time Zen offer is a dependency.
   Rationale: Jev has no free tier or trial credit; the same `find_product` usage stays free, deterministic and offline until a paid key is provided.
+
+- 2026-12-15 | Document delivery: each `POST /api/documents` renders into `<tmp>/ragchatbot-documents/<16-hex job>/` and returns `{name, url, pdf_url}`. `GET /api/documents/{job}/{file}` serves originals and `pdf/` files after hex-job, filename and canonical-path checks; slug/`NAM` reject separators, `..` and control chars.
+  Rationale: browser-reachable previews/downloads without exposing a static directory; std-only job ids; generated output is never committed.

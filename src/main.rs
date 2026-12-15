@@ -1,11 +1,21 @@
 mod documents;
 mod find_product;
 
-use std::{path::PathBuf, sync::Arc};
+use std::{
+    hash::{BuildHasher, Hasher},
+    path::{Path as FsPath, PathBuf},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 use axum::{
     Json, Router,
-    extract::State,
+    extract::{Path, State},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
+    response::{IntoResponse, Response},
     routing::{get, post},
 };
 use serde::{Deserialize, Serialize};
@@ -59,14 +69,57 @@ struct DocumentPackRequest {
 
 #[derive(Serialize)]
 struct DocumentFile {
-    original: PathBuf,
-    pdf: Option<PathBuf>,
+    name: String,
+    url: String,
+    pdf_url: Option<String>,
+}
+
+static JOB_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+fn documents_root() -> PathBuf {
+    // shortcut: job folders are never pruned, add cleanup when the deployment serves many quotes.
+    std::env::temp_dir().join("ragchatbot-documents")
+}
+
+fn new_job_id() -> String {
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_nanos())
+        .unwrap_or_default();
+    hasher.write_u128(nanos);
+    hasher.write_u64(JOB_COUNTER.fetch_add(1, Ordering::Relaxed));
+    format!("{:016x}", hasher.finish())
+}
+
+fn file_name(path: &FsPath) -> String {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_string()
+}
+
+fn encode_segment(value: &str) -> String {
+    value
+        .bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                (byte as char).to_string()
+            }
+            other => format!("%{other:02X}"),
+        })
+        .collect()
+}
+
+fn document_url(job: &str, file: &str) -> String {
+    format!("/api/documents/{job}/{}", encode_segment(file))
 }
 
 async fn render_documents(
     Json(request): Json<DocumentPackRequest>,
 ) -> Result<Json<Vec<DocumentFile>>, String> {
-    let output_dir = std::env::temp_dir().join("ragchatbot-documents");
+    let job = new_job_id();
+    let output_dir = documents_root().join(&job);
     let template_dir = PathBuf::from("sample/templates");
     let originals =
         render_document_pack(&template_dir, &output_dir, &request.fields, &request.lines)
@@ -76,9 +129,83 @@ async fn render_documents(
     Ok(Json(
         rendered
             .into_iter()
-            .map(|(original, pdf)| DocumentFile { original, pdf })
+            .map(|(original, pdf)| {
+                let name = file_name(&original);
+                DocumentFile {
+                    url: document_url(&job, &name),
+                    pdf_url: pdf.map(|path| document_url(&job, &file_name(&path))),
+                    name,
+                }
+            })
             .collect(),
     ))
+}
+
+fn resolve_document(job: &str, file: &str) -> Result<PathBuf, String> {
+    if job.len() != 16 || !job.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        return Err("invalid job id".to_string());
+    }
+    if file.is_empty()
+        || file.starts_with('.')
+        || file.contains(['/', '\\', '\0'])
+        || file.chars().any(char::is_control)
+    {
+        return Err("invalid file name".to_string());
+    }
+    let job_dir = documents_root()
+        .join(job)
+        .canonicalize()
+        .map_err(|_| "job not found".to_string())?;
+    for candidate in [job_dir.join(file), job_dir.join("pdf").join(file)] {
+        if let Ok(canonical) = candidate.canonicalize()
+            && canonical.starts_with(&job_dir)
+            && canonical.is_file()
+        {
+            return Ok(canonical);
+        }
+    }
+    Err("document not found".to_string())
+}
+
+async fn get_document(
+    Path((job, file)): Path<(String, String)>,
+) -> Result<Response, (StatusCode, String)> {
+    let not_found = |message: String| (StatusCode::NOT_FOUND, message);
+    let path = resolve_document(&job, &file).map_err(not_found)?;
+    let bytes = std::fs::read(&path).map_err(|_| not_found("document not found".to_string()))?;
+    let content_type = match path.extension().and_then(|extension| extension.to_str()) {
+        Some("pdf") => "application/pdf",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        _ => "application/octet-stream",
+    };
+    let sanitized = file
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
+                character
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    let disposition = if content_type == "application/pdf" {
+        format!("inline; filename=\"{sanitized}\"")
+    } else {
+        format!("attachment; filename=\"{sanitized}\"")
+    };
+    let mut headers = HeaderMap::new();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_str(&disposition).map_err(|_| {
+            (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "invalid file name".to_string(),
+            )
+        })?,
+    );
+    Ok((StatusCode::OK, headers, bytes).into_response())
 }
 
 #[derive(Deserialize)]
@@ -99,6 +226,7 @@ fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/documents", post(render_documents))
+        .route("/api/documents/{job}/{file}", get(get_document))
         .route("/api/find_product", post(search_products))
         .with_state(state)
         .fallback_service(ServeDir::new("frontend/dist"))
@@ -160,5 +288,123 @@ mod tests {
         };
         assert!(error.to_string().contains("prepaid credit"));
         assert!(provider_from_name("other").is_err());
+    }
+
+    fn test_fields() -> SharedInsertFields {
+        [
+            ("TENDAYDUCONGTY_KHACH", "CÔNG TY KIỂM TRA"),
+            ("DIACHI_KHACH", "123 Đường Kiểm Tra"),
+            ("MST_KHACH", "0123456789"),
+            ("TENDAIDIEN_KHACH", "Nguyễn Văn A"),
+            ("CHUCVU_KHACH", "Giám đốc"),
+            ("NGUOINHAN_KHACH", "Nguyễn Văn B"),
+            ("SDTNGUOINHAN_KHACH", "0900000000"),
+            ("TONGGIA_QUANT", "10.000.000"),
+            ("TONGGIA_TEXT", "Mười triệu đồng"),
+            ("NAM", "2026"),
+            ("NGAYTAO", "1209"),
+            ("TENCONGTY_KHACH", "congtykhach"),
+            ("TENNV_NV", "Trần Thị B"),
+            ("SDT_NV", "0912345678"),
+        ]
+        .into_iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
+        .collect()
+    }
+
+    fn test_lines() -> Vec<DONG_BAO_GIA> {
+        vec![DONG_BAO_GIA {
+            THONG_TIN_SP: "Microsoft 365 Business Basic".into(),
+            DON_GIA: "8.000.000".into(),
+            SO_LUONG: "1".into(),
+            THANH_TIEN: "8.000.000".into(),
+            BAO_HANH: "".into(),
+        }]
+    }
+
+    #[tokio::test]
+    async fn documents_render_into_a_job_folder_and_are_served() {
+        let Json(files) = render_documents(Json(DocumentPackRequest {
+            fields: test_fields(),
+            lines: test_lines(),
+            include_pdf: false,
+        }))
+        .await
+        .expect("document pack should render");
+        assert_eq!(files.len(), 4);
+        let job = files[0]
+            .url
+            .strip_prefix("/api/documents/")
+            .and_then(|rest| rest.split('/').next())
+            .expect("url should carry a job id")
+            .to_string();
+
+        for file in &files {
+            assert!(file.url.is_ascii());
+            assert!(!file.url.contains(' '));
+            assert!(file.url.ends_with(&encode_segment(&file.name)));
+            assert!(file.pdf_url.is_none());
+            let response = get_document(Path((job.clone(), file.name.clone())))
+                .await
+                .expect("document should be served");
+            assert_eq!(response.status(), StatusCode::OK);
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .expect("body should read");
+            assert!(!body.is_empty());
+        }
+
+        let pdf_dir = documents_root().join(&job).join("pdf");
+        std::fs::create_dir_all(&pdf_dir).expect("pdf dir");
+        std::fs::write(pdf_dir.join("preview.pdf"), b"%PDF-1.4").expect("pdf file");
+        let response = get_document(Path((job.clone(), "preview.pdf".to_string())))
+            .await
+            .expect("pdf should be served");
+        assert_eq!(response.status(), StatusCode::OK);
+
+        std::fs::remove_dir_all(documents_root().join(&job)).expect("cleanup");
+    }
+
+    #[tokio::test]
+    async fn document_route_rejects_path_traversal() {
+        let job = new_job_id();
+        let job_dir = documents_root().join(&job);
+        std::fs::create_dir_all(&job_dir).expect("job dir");
+        std::fs::write(job_dir.join("ok.docx"), b"ok").expect("file");
+        assert!(
+            get_document(Path((job.clone(), "ok.docx".to_string())))
+                .await
+                .is_ok()
+        );
+        for file in ["..", "../Cargo.toml", ".env", "a\\b", ""] {
+            assert!(
+                get_document(Path((job.clone(), file.to_string())))
+                    .await
+                    .is_err(),
+                "served {file}"
+            );
+        }
+        assert!(
+            get_document(Path(("..".to_string(), "Cargo.toml".to_string())))
+                .await
+                .is_err()
+        );
+        std::fs::remove_dir_all(&job_dir).expect("cleanup");
+    }
+
+    #[test]
+    fn job_ids_are_unique_hex() {
+        let first = new_job_id();
+        let second = new_job_id();
+        assert_ne!(first, second);
+        assert_eq!(first.len(), 16);
+        assert!(first.bytes().all(|byte| byte.is_ascii_hexdigit()));
+    }
+
+    #[test]
+    fn app_builds_with_document_download_route() {
+        let _ = app(AppState {
+            provider: Arc::new(LexicalProvider),
+        });
     }
 }
