@@ -15,7 +15,7 @@ export function WobblyBox({ children, className = '' }: Props) {
         viewBox="0 0 100 100"
       >
         <path
-          d="M2.5 3 L97 1.5 L97.8 96.5 L3 98 Z"
+          d="M0.5 0.7 L99.5 0.4 L99.6 99.6 L0.4 99.4 Z"
           fill="none"
           stroke="currentColor"
           strokeWidth="1.6"
