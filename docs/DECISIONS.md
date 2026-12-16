@@ -77,3 +77,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-15: PDF previews keep the template fonts through LibreOffice. Times New Roman is substituted by Liberation Serif (metric-compatible), with DejaVu Sans for a few glyphs; `fonts-liberation` stays the only font package in the image.
   Rationale: no proprietary Microsoft font is added. The substitution was verified on the rendered HĐMB, DNTT, BBBG and BG PDFs, and no unexpected whole-document fallback appeared.
+
+- 2026-12-16 | Quote validity: `Có giá trị đến` in `BG.xlsx` now renders the creation date (`<NGAY>/<THANG>/<NAM>`, same as `Ngày báo giá`), superseding the blank field. Catalog stays `data/win-office.xlsx` (reference-only) with no external price-list pricing.
+  Rationale: user confirmed the validity equals the quote creation date; no separate expiration rule was invented.
