@@ -1,6 +1,6 @@
 import type {
   DocumentFile,
-  ExtractedProduct,
+  InventoryLookup,
   ProductMatch,
   Quote,
 } from './types'
@@ -36,19 +36,16 @@ export type PreviewEntry = {
   content?: string
 }
 
-export function extractFromUrls(
-  urls: string[],
-  forceRefresh = false,
-): Promise<ExtractedProduct[]> {
-  return request<ExtractedProduct[]>('/api/products/extract-from-urls', {
-    urls,
-    force_refresh: forceRefresh,
-  })
-}
-
-export function parseContent(
-  url: string | null,
-  content: string,
-): Promise<ExtractedProduct> {
-  return request<ExtractedProduct>('/api/products/parse-content', { url, content })
+export async function lookupInventory(
+  sku: string,
+  token?: string,
+): Promise<InventoryLookup> {
+  const response = await fetch(
+    `/api/inventory/lookup?sku=${encodeURIComponent(sku)}`,
+    token ? { headers: { authorization: `Bearer ${token}` } } : undefined,
+  )
+  if (!response.ok) {
+    throw new Error((await response.text()) || response.statusText)
+  }
+  return (await response.json()) as InventoryLookup
 }

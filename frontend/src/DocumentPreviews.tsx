@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { DocumentFile } from './types'
 
 function downloadAll(files: DocumentFile[]) {
@@ -14,13 +14,21 @@ function downloadAll(files: DocumentFile[]) {
 
 export function DocumentPreviews({ files }: { files: DocumentFile[] }) {
   const [active, setActive] = useState(0)
+  const section = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    if (files.length > 0) {
+      section.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [files])
+
   if (files.length === 0) {
     return null
   }
   const index = Math.min(active, files.length - 1)
   const file = files[index]
   return (
-    <section className="previews" aria-label="Generated documents">
+    <section ref={section} className="previews" aria-label="Generated documents">
       <div className="previews-head">
         <h2 className="panel-title">Documents</h2>
         <button type="button" className="ghost" onClick={() => downloadAll(files)}>

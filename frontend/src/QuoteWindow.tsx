@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { renderDocuments } from './api'
 import { DocumentPreviews } from './DocumentPreviews'
-import { ProductLinkPanel } from './ProductLinkPanel'
+import { InventoryPanel } from './InventoryPanel'
 import { formatVnd, lineTotal, quoteTotal } from './quote'
 import { WobblyBox } from './WobblyBox'
 import type { DocumentFile, QuoteLine } from './types'
@@ -79,13 +79,42 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
       ...lines,
       {
         product_name: '',
-        product_link: null,
+        sku: null,
         quantity: 1,
         unit_price: 0,
         discount_percent: null,
         warranty: null,
+        max_quantity: null,
       },
     ])
+  }
+
+  function addInventoryLine(line: QuoteLine) {
+    const existing = lines.findIndex(
+      (current) =>
+        current.sku &&
+        line.sku &&
+        current.sku.toUpperCase() === line.sku.toUpperCase(),
+    )
+    if (existing < 0) {
+      onChangeLines([...lines, line])
+      return
+    }
+    onChangeLines(
+      lines.map((current, index) => {
+        if (index !== existing) {
+          return current
+        }
+        const max = current.max_quantity ?? line.max_quantity
+        return {
+          ...current,
+          quantity: Math.min(max ?? Infinity, current.quantity + line.quantity),
+          unit_price: line.unit_price,
+          warranty: line.warranty,
+          max_quantity: max,
+        }
+      }),
+    )
   }
 
   function updateField<K extends keyof DocumentFields>(key: K, value: DocumentFields[K]) {
@@ -124,7 +153,7 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
 
   return (
     <div className="panel-stack">
-      <ProductLinkPanel onAdd={(added) => onChangeLines([...lines, ...added])} />
+      <InventoryPanel onAdd={addInventoryLine} />
 
       <WobblyBox className="panel">
         <div className="panel-head">
@@ -134,7 +163,9 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
           </button>
         </div>
         {lines.length === 0 ? (
-          <p className="empty">Add a line here or pick a product in the Find tab.</p>
+          <p className="empty">
+            Add a line here, look up a SKU, or pick a product in the Find tab.
+          </p>
         ) : (
           <table className="lines">
             <thead>
@@ -143,6 +174,7 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
                 <th>Qty</th>
                 <th>Unit price (VND)</th>
                 <th>Discount %</th>
+                <th>Warranty</th>
                 <th>Line total</th>
                 <th>
                   <span className="sr-only">Remove</span>
@@ -163,11 +195,14 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
                         }
                       />
                       <input
-                        aria-label={`Product link for line ${index + 1}`}
-                        value={line.product_link ?? ''}
-                        placeholder="Product link"
+                        aria-label={`SKU for line ${index + 1}`}
+                        value={line.sku ?? ''}
+                        placeholder="SKU"
                         onChange={(event) =>
-                          updateLine(index, { product_link: event.target.value || null })
+                          updateLine(index, {
+                            sku: event.target.value || null,
+                            max_quantity: null,
+                          })
                         }
                       />
                     </div>
@@ -176,14 +211,22 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
                     <input
                       aria-label={`Quantity for ${line.product_name}`}
                       type="number"
-                      min={0}
+                      min={1}
+                      max={line.max_quantity ?? undefined}
                       value={line.quantity}
-                      onChange={(event) =>
+                      onChange={(event) => {
+                        const next = Math.max(1, Number(event.target.value))
                         updateLine(index, {
-                          quantity: Math.max(0, Number(event.target.value)),
+                          quantity:
+                            line.max_quantity === null
+                              ? next
+                              : Math.min(line.max_quantity, next),
                         })
-                      }
+                      }}
                     />
+                    {line.max_quantity !== null && (
+                      <span className="sku-line">Max {line.max_quantity}</span>
+                    )}
                   </td>
                   <td data-label="Unit price">
                     <input
@@ -215,6 +258,16 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
                       }
                     />
                   </td>
+                  <td data-label="Warranty">
+                    <input
+                      aria-label={`Warranty for ${line.product_name}`}
+                      value={line.warranty ?? ''}
+                      placeholder="Warranty"
+                      onChange={(event) =>
+                        updateLine(index, { warranty: event.target.value || null })
+                      }
+                    />
+                  </td>
                   <td data-label="Line total" className="line-total">
                     {formatVnd(lineTotal(line))}
                   </td>
@@ -233,7 +286,7 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
             </tbody>
             <tfoot>
               <tr>
-                <td colSpan={4} className="total-label">
+                <td colSpan={5} className="total-label">
                   Total
                 </td>
                 <td className="line-total">{formatVnd(total)}</td>

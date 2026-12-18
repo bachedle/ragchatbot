@@ -23,7 +23,7 @@ pub struct Customer {
 #[derive(Clone, Debug, Deserialize)]
 pub struct QuoteLine {
     pub product_name: String,
-    pub product_link: Option<String>,
+    pub sku: Option<String>,
     pub quantity: u32,
     pub unit_price: u64,
     pub discount_percent: Option<u8>,
@@ -55,13 +55,14 @@ impl QuoteLine {
 impl Quote {
     pub fn validate(&self) -> Result<(), String> {
         for line in &self.lines {
-            if let Some(link) = line.product_link.as_deref().map(str::trim)
-                && !link.is_empty()
-                && !(link.starts_with("http://") || link.starts_with("https://"))
+            if let Some(sku) = line.sku.as_deref().map(str::trim)
+                && !sku.is_empty()
+                && (sku.len() > 64
+                    || !sku.chars().all(|character| {
+                        character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+                    }))
             {
-                return Err(format!(
-                    "product link must start with http:// or https://: {link}"
-                ));
+                return Err(format!("invalid SKU: {sku}"));
             }
         }
         Ok(())
@@ -136,7 +137,7 @@ mod tests {
     fn line(quantity: u32, unit_price: u64, discount_percent: Option<u8>) -> QuoteLine {
         QuoteLine {
             product_name: "Microsoft 365 Business Basic".into(),
-            product_link: None,
+            sku: None,
             quantity,
             unit_price,
             discount_percent,
@@ -226,23 +227,23 @@ mod tests {
     }
 
     #[test]
-    fn line_accepts_optional_product_link() -> Result<(), serde_json::Error> {
+    fn line_accepts_optional_sku() -> Result<(), serde_json::Error> {
         let line: QuoteLine = serde_json::from_str(
-            r#"{"product_name":"X","quantity":1,"unit_price":1000,"product_link":"https://example.com/x"}"#,
+            r#"{"product_name":"X","quantity":1,"unit_price":1000,"sku":"FAND0959"}"#,
         )?;
-        assert_eq!(line.product_link.as_deref(), Some("https://example.com/x"));
+        assert_eq!(line.sku.as_deref(), Some("FAND0959"));
         assert_eq!(line.total(), 1000);
         Ok(())
     }
 
     #[test]
-    fn rejects_non_http_product_links() {
+    fn rejects_invalid_skus() {
         let mut sample = quote(vec![line(1, 1000, None)]);
-        sample.lines[0].product_link = Some("javascript:alert(1)".into());
+        sample.lines[0].sku = Some("bad sku".into());
         assert!(sample.validate().is_err());
-        sample.lines[0].product_link = Some("https://example.com/x".into());
+        sample.lines[0].sku = Some("FAND0959".into());
         assert!(sample.validate().is_ok());
-        sample.lines[0].product_link = None;
+        sample.lines[0].sku = None;
         assert!(sample.validate().is_ok());
     }
 

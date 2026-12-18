@@ -1,5 +1,6 @@
 mod documents;
 mod find_product;
+mod inventory;
 mod product_link;
 mod quote;
 
@@ -15,7 +16,7 @@ use std::{
 
 use axum::{
     Json, Router,
-    extract::{Path, State},
+    extract::{DefaultBodyLimit, Path, Query, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -24,6 +25,7 @@ use serde::{Deserialize, Serialize};
 
 use documents::{SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs};
 use find_product::{LexicalProvider, ModelProvider, ProductMatch, find_products};
+use inventory::{InventoryLookup, lookup_inventory, pos_token_from_env};
 use product_link::{
     ExtractRequest, ExtractedProduct, ImportDomRequest, ParseContentRequest, extract_from_urls,
     import_dom, parse_content,
@@ -62,6 +64,7 @@ impl Config {
 #[derive(Clone)]
 struct AppState {
     provider: Arc<dyn ModelProvider>,
+    pos_token: Option<String>,
 }
 
 async fn health() -> &'static str {
@@ -125,18 +128,31 @@ fn document_url(job: &str, file: &str) -> String {
 
 async fn render_documents(
     Json(request): Json<DocumentPackRequest>,
-) -> Result<Json<Vec<DocumentFile>>, String> {
+) -> Result<Json<Vec<DocumentFile>>, (StatusCode, String)> {
     let job = new_job_id();
     let output_dir = documents_root().join(&job);
     let template_dir = PathBuf::from("sample/templates");
-    request.quote.validate()?;
+    request
+        .quote
+        .validate()
+        .map_err(|error| (StatusCode::BAD_REQUEST, error))?;
     let mut fields = request.fields;
     fields.extend(request.quote.insert_fields());
     let lines = request.quote.to_dong_bao_gia();
     let originals = render_document_pack(&template_dir, &output_dir, &fields, &lines)
-        .map_err(|error| error.to_string())?;
-    let rendered = render_previews_and_optional_pdfs(&originals, &output_dir, request.include_pdf)
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| (StatusCode::BAD_REQUEST, error.to_string()))?;
+    // PDF previews are optional; keep the originals when LibreOffice is missing or fails.
+    let rendered =
+        match render_previews_and_optional_pdfs(&originals, &output_dir, request.include_pdf) {
+            Ok(rendered) => rendered,
+            Err(error) => {
+                eprintln!("PDF previews skipped: {error}");
+                originals
+                    .into_iter()
+                    .map(|original| (original, None))
+                    .collect()
+            }
+        };
     Ok(Json(
         rendered
             .into_iter()
@@ -251,6 +267,21 @@ async fn import_tab(
     import_dom(request).map(Json)
 }
 
+#[derive(Deserialize)]
+struct InventoryLookupQuery {
+    sku: String,
+}
+
+async fn lookup_inventory_sku(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Query(query): Query<InventoryLookupQuery>,
+) -> Result<Json<InventoryLookup>, (StatusCode, String)> {
+    lookup_inventory(&headers, &query.sku, state.pos_token.as_deref())
+        .await
+        .map(Json)
+}
+
 fn extension_cors() -> CorsLayer {
     CorsLayer::new()
         .allow_methods([Method::POST])
@@ -271,10 +302,12 @@ fn app(state: AppState) -> Router {
         .route("/api/find_product", post(search_products))
         .route("/api/products/extract-from-urls", post(extract_products))
         .route("/api/products/parse-content", post(parse_pasted_content))
+        .route("/api/inventory/lookup", get(lookup_inventory_sku))
         .route(
             "/api/products/import-dom",
             post(import_tab).layer(extension_cors()),
         )
+        .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
         .with_state(state)
         .fallback_service(ServeDir::new("frontend/dist"))
 }
@@ -296,7 +329,14 @@ async fn main() -> AppResult<()> {
     let provider = provider_from_name(&config.model_provider)?;
     let _db = PgPoolOptions::new().connect(&config.database_url).await?;
     let listener = tokio::net::TcpListener::bind(&config.bind_addr).await?;
-    axum::serve(listener, app(AppState { provider })).await?;
+    axum::serve(
+        listener,
+        app(AppState {
+            provider,
+            pos_token: pos_token_from_env(),
+        }),
+    )
+    .await?;
     Ok(())
 }
 
@@ -313,6 +353,7 @@ mod tests {
     async fn find_product_route_honors_vietnamese_query() {
         let state = AppState {
             provider: Arc::new(LexicalProvider),
+            pos_token: None,
         };
         let Json(matches) = search_products(
             State(state),
@@ -325,6 +366,27 @@ mod tests {
         assert!(!matches.is_empty());
         assert!(matches.len() <= 3);
         assert!(matches.iter().all(|entry| !entry.product_name.is_empty()));
+    }
+
+    #[tokio::test]
+    async fn inventory_lookup_without_token_is_rejected() {
+        let state = AppState {
+            provider: Arc::new(LexicalProvider),
+            pos_token: None,
+        };
+        let Err((status, message)) = lookup_inventory_sku(
+            State(state),
+            HeaderMap::new(),
+            Query(InventoryLookupQuery {
+                sku: "CPUI0525".into(),
+            }),
+        )
+        .await
+        else {
+            panic!("missing token should be rejected");
+        };
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(message.contains("missing HACOM POS token"));
     }
 
     #[test]
@@ -365,7 +427,7 @@ mod tests {
             },
             lines: vec![quote::QuoteLine {
                 product_name: "Microsoft 365 Business Basic".into(),
-                product_link: Some("https://example.com/m365-basic".into()),
+                sku: Some("SOOF0090".into()),
                 quantity: 2,
                 unit_price: 8_000_000,
                 discount_percent: Some(10),
@@ -440,6 +502,23 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn document_errors_return_a_non_success_status() {
+        let mut fields = test_fields();
+        fields.insert("NGAYTAO".into(), "12-9".into());
+        let Err((status, message)) = render_documents(Json(DocumentPackRequest {
+            fields,
+            quote: test_quote(),
+            include_pdf: false,
+        }))
+        .await
+        else {
+            panic!("invalid NGAYTAO should fail");
+        };
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        assert!(message.contains("DDMM"));
+    }
+
+    #[tokio::test]
     async fn document_route_rejects_path_traversal() {
         let job = new_job_id();
         let job_dir = documents_root().join(&job);
@@ -479,6 +558,7 @@ mod tests {
     fn app_builds_with_document_download_route() {
         let _ = app(AppState {
             provider: Arc::new(LexicalProvider),
+            pos_token: None,
         });
     }
 }

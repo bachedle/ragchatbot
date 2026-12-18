@@ -89,3 +89,18 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-18 | Product extraction: three endpoints (`extract-from-urls`, `parse-content`, `import-dom`), JSON-LD Product/offers then OG then DOM/text fallbacks, SKU from the URL slug, CORS limited to localhost, 127.0.0.1 and chrome-extension. Cache is in-memory (`BTreeMap` + `Mutex`) with `force_refresh`, not SQLite.
   Rationale: the repo is PostgreSQL-only with no schema or migrations, so SQLite would reverse a recorded decision and the cache is an optimization. No LLM sees raw HTML; BG gets no SKU/OS field.
+
+- 2026-12-18 | Link reading on Cloudflare sites: `extension/` MV3 extension retries failed links in background browser tabs and imports the rendered DOM through `POST /api/products/import-dom`. Server fetch follows up to 5 SSRF-checked redirects in batches of 4, cache evicts oldest past 20 entries, failed rows fill name/SKU from `data/products.json`, and paste fallback accepts clipboard HTML/text.
+  Rationale: hacom.vn, third-party proxies and headless browsers all hit Cloudflare 403/challenge; the user's browser session is the only reliable source. No challenge bypass is attempted.
+
+- 2026-12-19 | POS inventory: `POST /api/inventory/sync` pulls paginated `TblInventorySerialOnhand` pages for branch 20 into a per-SKU in-memory snapshot (warehouses merged per SKU); `GET /api/inventory/lookup?sku=` reads it. Token precedence is request body, `Authorization: Bearer`, then `HACOM_POS_TOKEN` from env or `.env`; `.env` is gitignored and the token is never returned, logged or stored in snapshots.
+  Rationale: POS API is the live stock/name source without hardcoding credentials; in-memory matches the existing cache pattern and avoids unplanned schema migrations. `Find` window hosts sync + SKU lookup.
+
+- 2026-12-19 | Quote lines now carry `sku` instead of `product_link`. The Quote window hosts Inventory & SKU lookup: adding a SKU fills product name and caps quantity at synced on-hand stock; price and warranty stay editable because the POS inventory API supplies neither. The product-link panel is no longer mounted; its backend endpoints and extension remain available but unused by the UI.
+  Rationale: the POS inventory is the reliable product/stock source. No price or warranty field was invented from an API that does not return them.
+
+- 2026-12-19 | Replaced the warehouse inventory sync + snapshot with live HACOM POS `TblItem/search-sell?inv=2782&key={sku}` lookup (`inv=2782` = Gò Vấp). Exact `productCode` match returns `price` (fallback `webPrice`), `warranty`, `tons` stock and warehouse; `/api/inventory/sync` was removed. Token is still env/`.env` or transient `Authorization: Bearer`; the UI prefills price/warranty from POS and keeps them editable.
+  Rationale: search-sell gives direct SKU lookup plus pricing and warranty without a 10-page sync, so the snapshot had no remaining caller. Fuzzy search results are filtered to exact product codes.
+
+- 2026-12-19 | `POST /api/documents` errors return 400 instead of 200 text/plain; PDF preview failures keep the originals with `pdf_url: null` and log the cause.
+  Rationale: a missing LibreOffice on Windows returned 200 text/plain `program not found` and crashed the UI's JSON parse; PDF previews are optional per the earlier decision.

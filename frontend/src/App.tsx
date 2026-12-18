@@ -22,14 +22,20 @@ export default function App() {
         ...current,
         {
           product_name: product.product_name,
-          product_link: null,
+          sku: product.sku,
           quantity: 1,
           unit_price: 0,
           discount_percent: null,
           warranty: null,
+          max_quantity: null,
         },
       ]
     })
+  }
+
+  function selectTab(next: Tab) {
+    setTab(next)
+    window.scrollTo({ top: 0, behavior: 'instant' })
   }
 
   const total = quoteTotal(lines)
@@ -58,7 +64,7 @@ export default function App() {
           aria-selected={tab === 'find'}
           aria-controls="panel-find"
           className={`ribbon-tab${tab === 'find' ? ' is-active' : ''}`}
-          onClick={() => setTab('find')}
+          onClick={() => selectTab('find')}
         >
           Find
         </button>
@@ -69,7 +75,7 @@ export default function App() {
           aria-selected={tab === 'quote'}
           aria-controls="panel-quote"
           className={`ribbon-tab${tab === 'quote' ? ' is-active' : ''}`}
-          onClick={() => setTab('quote')}
+          onClick={() => selectTab('quote')}
         >
           Quote &amp; Documents
           {lines.length > 0 && <span className="tab-count">{lines.length}</span>}

@@ -16,28 +16,14 @@ export type DocumentFile = {
   pdf_url: string | null
 }
 
-export type SourceType = 'http' | 'pasted_html' | 'pasted_text' | 'extension' | 'manual'
-
-export type ExtractedProduct = {
-  url: string | null
-  status: 'ok' | 'failed'
-  http_status: number | null
-  needs_manual_or_paste: boolean
-  source_type: SourceType
-  sku: string | null
-  product_name: string
-  price_vnd: number | null
-  warranty: string
-  message: string
-}
-
 export type QuoteLine = {
   product_name: string
-  product_link: string | null
+  sku: string | null
   quantity: number
   unit_price: number
   discount_percent: number | null
   warranty: string | null
+  max_quantity: number | null
 }
 
 export type Customer = {
@@ -54,4 +40,20 @@ export type Customer = {
 export type Quote = {
   customer: Customer
   lines: QuoteLine[]
+}
+
+export type InventoryItem = {
+  sku: string
+  product_name: string
+  unit: string
+  price: number
+  warranty: string | null
+  on_hand: number
+  warehouse_code: string | null
+  warehouse_name: string | null
+}
+
+export type InventoryLookup = {
+  sku: string
+  item: InventoryItem | null
 }
