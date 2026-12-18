@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { renderDocuments } from './api'
 import { DocumentPreviews } from './DocumentPreviews'
+import { ProductLinkPanel } from './ProductLinkPanel'
 import { formatVnd, lineTotal, quoteTotal } from './quote'
 import { WobblyBox } from './WobblyBox'
 import type { DocumentFile, QuoteLine } from './types'
@@ -123,6 +124,8 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
 
   return (
     <div className="panel-stack">
+      <ProductLinkPanel onAdd={(added) => onChangeLines([...lines, ...added])} />
+
       <WobblyBox className="panel">
         <div className="panel-head">
           <h2 className="panel-title">Quote lines</h2>

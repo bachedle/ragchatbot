@@ -1,4 +1,4 @@
-import type { DocumentFile, ProductMatch, Quote } from './types'
+import type { DocumentFile, ProductMatch, ProductPreview, Quote } from './types'
 
 async function request<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -24,4 +24,13 @@ export type DocumentRequest = {
 
 export function renderDocuments(payload: DocumentRequest): Promise<DocumentFile[]> {
   return request<DocumentFile[]>('/api/documents', payload)
+}
+
+export type PreviewEntry = {
+  url?: string
+  content?: string
+}
+
+export function previewProducts(entries: PreviewEntry[]): Promise<ProductPreview[]> {
+  return request<ProductPreview[]>('/api/product_preview', { entries })
 }

@@ -83,3 +83,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-18 | Quote lines carry an optional `product_link`, editable in the Quote window with an "Add line" action so Find is not required. Links must start with `http://` or `https://`. The link stays in the quote payload and is not rendered into the document templates, which have no link field.
   Rationale: user asked for the field in the quote line. No template field was invented.
+
+- 2026-12-18 | Product-link preview: `POST /api/product_preview` fetches http(s) links with SSRF guards (block private, loopback, link-local and mapped IPv6, pin DNS, no redirects, 10s timeout, 2 MB cap) and parses OG meta, JSON-LD price or pasted text. Rows are editable (name, price, qty default 1, warranty, link); Confirm All appends quote lines. No SKU/OS fields, no cache.
+  Rationale: hacom.vn answers 403 through Cloudflare, so pasted content is the fallback. Price is prefilled but confirmed by the user. BG fields are not invented.

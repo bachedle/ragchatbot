@@ -1,5 +1,6 @@
 mod documents;
 mod find_product;
+mod product_link;
 mod quote;
 
 use std::{
@@ -23,6 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use documents::{SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs};
 use find_product::{LexicalProvider, ModelProvider, ProductMatch, find_products};
+use product_link::{PreviewEntry, ProductPreview, preview_entries};
 use quote::Quote;
 use sqlx::postgres::PgPoolOptions;
 use tower_http::services::ServeDir;
@@ -225,12 +227,24 @@ async fn search_products(
         .map_err(|error| error.to_string())
 }
 
+#[derive(Deserialize)]
+struct ProductPreviewRequest {
+    entries: Vec<PreviewEntry>,
+}
+
+async fn preview_products(
+    Json(request): Json<ProductPreviewRequest>,
+) -> Result<Json<Vec<ProductPreview>>, String> {
+    preview_entries(request.entries).await.map(Json)
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/documents", post(render_documents))
         .route("/api/documents/{job}/{file}", get(get_document))
         .route("/api/find_product", post(search_products))
+        .route("/api/product_preview", post(preview_products))
         .with_state(state)
         .fallback_service(ServeDir::new("frontend/dist"))
 }

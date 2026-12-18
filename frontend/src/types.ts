@@ -16,6 +16,16 @@ export type DocumentFile = {
   pdf_url: string | null
 }
 
+export type ProductPreview = {
+  status: 'fetched' | 'pasted' | 'failed'
+  product_name: string
+  unit_price: number | null
+  quantity: number
+  warranty: string
+  product_link: string | null
+  message: string
+}
+
 export type QuoteLine = {
   product_name: string
   product_link: string | null
