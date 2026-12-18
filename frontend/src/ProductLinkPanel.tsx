@@ -1,38 +1,75 @@
 import { useState } from 'react'
-import { previewProducts, type PreviewEntry } from './api'
+import { extractFromUrls, parseContent } from './api'
 import { WobblyBox } from './WobblyBox'
-import type { ProductPreview, QuoteLine } from './types'
+import type { ExtractedProduct, QuoteLine, SourceType } from './types'
 
-type Row = ProductPreview & { keep: boolean }
+type Row = ExtractedProduct & { keep: boolean; quantity: number }
 
 type Props = {
   onAdd: (lines: QuoteLine[]) => void
 }
 
-function PasteFallback({ onRead }: { onRead: (content: string) => Promise<void> }) {
+const SOURCE_LABELS: Record<SourceType, string> = {
+  http: 'auto',
+  extension: 'tab',
+  pasted_html: 'pasted',
+  pasted_text: 'pasted',
+  manual: 'manual',
+}
+
+function isComplete(row: Row): boolean {
+  return (
+    row.product_name.trim() !== '' &&
+    row.price_vnd !== null &&
+    row.warranty.trim() !== ''
+  )
+}
+
+function toRow(product: ExtractedProduct): Row {
+  return {
+    ...product,
+    quantity: 1,
+    keep: product.status === 'ok' && product.product_name.trim() !== '',
+  }
+}
+
+function PasteFallback({
+  row,
+  onRead,
+}: {
+  row: Row
+  onRead: (content: string) => Promise<void>
+}) {
   const [content, setContent] = useState('')
   const [busy, setBusy] = useState(false)
+  const format = /<[a-z][^>]*>/i.test(content) ? 'HTML' : 'Text'
+  const reason = row.http_status
+    ? `HTTP ${row.http_status}`
+    : (row.message || 'Could not read this page')
   return (
     <details className="paste-fallback">
-      <summary>Site blocked the crawl. Paste the page content.</summary>
+      <summary>{reason} · paste the page content</summary>
       <textarea
         rows={3}
         value={content}
         onChange={(event) => setContent(event.target.value)}
         placeholder="Paste the product page text or HTML"
       />
-      <button
-        type="button"
-        className="ghost small"
-        disabled={busy || !content.trim()}
-        onClick={async () => {
-          setBusy(true)
-          await onRead(content)
-          setBusy(false)
-        }}
-      >
-        Read pasted content
-      </button>
+      <div className="paste-actions">
+        <span className="format-indicator">{content.trim() ? format : ''}</span>
+        <button
+          type="button"
+          className="ghost small"
+          disabled={busy || !content.trim()}
+          onClick={async () => {
+            setBusy(true)
+            await onRead(content)
+            setBusy(false)
+          }}
+        >
+          Read pasted content
+        </button>
+      </div>
     </details>
   )
 }
@@ -44,19 +81,17 @@ export function ProductLinkPanel({ onAdd }: Props) {
   const [error, setError] = useState('')
 
   async function read() {
-    const entries: PreviewEntry[] = links
+    const urls = links
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
-      .map((url) => ({ url }))
-    if (entries.length === 0) {
+    if (urls.length === 0) {
       return
     }
     setBusy(true)
     setError('')
     try {
-      const previews = await previewProducts(entries)
-      setRows(previews.map((preview) => ({ ...preview, keep: preview.status !== 'failed' })))
+      setRows((await extractFromUrls(urls)).map(toRow))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read the links')
     } finally {
@@ -65,16 +100,24 @@ export function ProductLinkPanel({ onAdd }: Props) {
   }
 
   function update(index: number, patch: Partial<Row>) {
-    setRows(rows.map((row, position) => (position === index ? { ...row, ...patch } : row)))
+    setRows(
+      rows.map((row, position) => {
+        if (position !== index) {
+          return row
+        }
+        const next = { ...row, ...patch }
+        if ('keep' in patch) {
+          return next
+        }
+        return { ...next, keep: next.keep || isComplete(next) }
+      }),
+    )
   }
 
   async function readPasted(index: number, content: string) {
     const row = rows[index]
     try {
-      const [preview] = await previewProducts([
-        { url: row.product_link ?? undefined, content },
-      ])
-      update(index, { ...preview, keep: preview.status !== 'failed' })
+      update(index, await parseContent(row.url, content))
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not read the pasted content')
     }
@@ -85,9 +128,9 @@ export function ProductLinkPanel({ onAdd }: Props) {
       .filter((row) => row.keep)
       .map((row) => ({
         product_name: row.product_name,
-        product_link: row.product_link,
+        product_link: row.url,
         quantity: row.quantity,
-        unit_price: row.unit_price ?? 0,
+        unit_price: row.price_vnd ?? 0,
         discount_percent: null,
         warranty: row.warranty || null,
       }))
@@ -154,27 +197,34 @@ export function ProductLinkPanel({ onAdd }: Props) {
                       onChange={(event) => update(index, { product_name: event.target.value })}
                       placeholder="Product name"
                     />
+                    {row.sku && <span className="sku-line">SKU: {row.sku}</span>}
                     <span className={`status status-${row.status}`}>{row.status}</span>
                     <span className="status-message">{row.message}</span>
-                    {row.status === 'failed' && (
-                      <PasteFallback onRead={(content) => readPasted(index, content)} />
+                    {(row.needs_manual_or_paste || row.status === 'failed') && (
+                      <PasteFallback
+                        row={row}
+                        onRead={(content) => readPasted(index, content)}
+                      />
                     )}
                   </td>
                   <td data-label="Price">
-                    <input
-                      aria-label={`Price ${index + 1}`}
-                      type="number"
-                      min={0}
-                      value={row.unit_price ?? ''}
-                      onChange={(event) =>
-                        update(index, {
-                          unit_price:
-                            event.target.value === ''
-                              ? null
-                              : Math.max(0, Number(event.target.value)),
-                        })
-                      }
-                    />
+                    <div className="price-cell">
+                      <input
+                        aria-label={`Price ${index + 1}`}
+                        type="number"
+                        min={0}
+                        value={row.price_vnd ?? ''}
+                        onChange={(event) =>
+                          update(index, {
+                            price_vnd:
+                              event.target.value === ''
+                                ? null
+                                : Math.max(0, Number(event.target.value)),
+                          })
+                        }
+                      />
+                      <span className="source-badge">{SOURCE_LABELS[row.source_type]}</span>
+                    </div>
                   </td>
                   <td data-label="Qty">
                     <input
@@ -195,8 +245,8 @@ export function ProductLinkPanel({ onAdd }: Props) {
                     />
                   </td>
                   <td data-label="Link">
-                    <span className="link-ellipsis" title={row.product_link ?? ''}>
-                      {row.product_link ?? ''}
+                    <span className="link-ellipsis" title={row.url ?? ''}>
+                      {row.url ?? ''}
                     </span>
                   </td>
                 </tr>

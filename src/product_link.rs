@@ -1,4 +1,9 @@
-use std::{net::IpAddr, sync::LazyLock, time::Duration};
+use std::{
+    collections::BTreeMap,
+    net::IpAddr,
+    sync::{LazyLock, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
 
 use regex::{Captures, Regex};
 use reqwest::Url;
@@ -10,155 +15,351 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_MESSAGE_CHARS: usize = 160;
 
 #[derive(Clone, Debug, Deserialize)]
-pub struct PreviewEntry {
+pub struct ExtractRequest {
+    pub urls: Vec<String>,
+    #[serde(default)]
+    pub force_refresh: bool,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ParseContentRequest {
     pub url: Option<String>,
-    pub content: Option<String>,
+    pub content: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ImportDomRequest {
+    pub url: Option<String>,
+    pub html: String,
+    pub title: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub enum PreviewStatus {
-    Fetched,
-    Pasted,
+pub enum SourceType {
+    Http,
+    PastedHtml,
+    PastedText,
+    Extension,
+    Manual,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExtractStatus {
+    Ok,
     Failed,
 }
 
 #[derive(Clone, Debug, Serialize)]
-pub struct ProductPreview {
-    pub status: PreviewStatus,
+pub struct ExtractedProduct {
+    pub url: Option<String>,
+    pub status: ExtractStatus,
+    pub http_status: Option<u16>,
+    pub needs_manual_or_paste: bool,
+    pub source_type: SourceType,
+    pub sku: Option<String>,
     pub product_name: String,
-    pub unit_price: Option<u64>,
-    pub quantity: u32,
+    pub price_vnd: Option<u64>,
     pub warranty: String,
-    pub product_link: Option<String>,
     pub message: String,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ParsedProduct {
+    pub sku: Option<String>,
     pub product_name: String,
-    pub unit_price: Option<u64>,
+    pub price_vnd: Option<u64>,
     pub warranty: String,
 }
 
-pub async fn preview_entries(entries: Vec<PreviewEntry>) -> Result<Vec<ProductPreview>, String> {
-    if entries.is_empty() {
-        return Err("paste at least one product link or page content".into());
-    }
-    if entries.len() > MAX_ENTRIES {
-        return Err(format!("at most {MAX_ENTRIES} entries per batch"));
-    }
-    let mut previews = Vec::with_capacity(entries.len());
-    for entry in entries {
-        previews.push(preview_entry(entry).await);
-    }
-    Ok(previews)
+#[derive(Clone, Debug)]
+struct FetchFailure {
+    http_status: Option<u16>,
+    message: String,
 }
 
-async fn preview_entry(entry: PreviewEntry) -> ProductPreview {
-    if let Some(content) = entry
-        .content
-        .as_deref()
-        .filter(|content| !content.trim().is_empty())
-    {
-        return from_parsed(
-            PreviewStatus::Pasted,
-            parse_product(content),
-            entry.url,
-            "read from pasted content",
-        );
+#[derive(Clone, Debug)]
+struct CachedProduct {
+    sku: Option<String>,
+    product_name: String,
+    price_vnd: Option<u64>,
+    warranty: String,
+    source_type: SourceType,
+    fetched_at: u64,
+}
+
+static CACHE: LazyLock<Mutex<BTreeMap<String, CachedProduct>>> =
+    LazyLock::new(|| Mutex::new(BTreeMap::new()));
+
+fn cache() -> std::sync::MutexGuard<'static, BTreeMap<String, CachedProduct>> {
+    CACHE.lock().unwrap_or_else(|poison| poison.into_inner())
+}
+
+fn now_seconds() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default()
+}
+
+pub fn normalized_url(raw: &str) -> String {
+    match Url::parse(raw) {
+        Ok(url) => {
+            let port = url
+                .port()
+                .map(|port| format!(":{port}"))
+                .unwrap_or_default();
+            format!(
+                "{}://{}{}{}",
+                url.scheme(),
+                url.host_str().unwrap_or("").to_lowercase(),
+                port,
+                url.path().trim_end_matches('/')
+            )
+        }
+        Err(_) => raw.trim().to_lowercase(),
     }
-    let Some(url) = entry.url.filter(|url| !url.trim().is_empty()) else {
-        return failed(None, "entry needs a product link or pasted content");
+}
+
+pub fn sku_from_url(raw: &str) -> Option<String> {
+    let url = Url::parse(raw).ok()?;
+    let segment = url.path_segments()?.rfind(|segment| !segment.is_empty())?;
+    let candidate = segment.rsplit('-').next()?.trim().to_lowercase();
+    let valid = (3..=32).contains(&candidate.len())
+        && candidate
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric());
+    valid.then_some(candidate)
+}
+
+pub async fn extract_from_urls(request: ExtractRequest) -> Result<Vec<ExtractedProduct>, String> {
+    if request.urls.is_empty() {
+        return Err("paste at least one product link".into());
+    }
+    if request.urls.len() > MAX_ENTRIES {
+        return Err(format!("at most {MAX_ENTRIES} links per batch"));
+    }
+    let mut results = Vec::with_capacity(request.urls.len());
+    for url in request.urls {
+        results.push(extract_one(&url, request.force_refresh).await);
+    }
+    Ok(results)
+}
+
+async fn extract_one(url: &str, force_refresh: bool) -> ExtractedProduct {
+    let key = normalized_url(url);
+    let url_sku = sku_from_url(url);
+    if !force_refresh && let Some(cached) = cache().get(&key).cloned() {
+        let age = now_seconds().saturating_sub(cached.fetched_at);
+        return ExtractedProduct {
+            url: Some(url.to_string()),
+            status: ExtractStatus::Ok,
+            http_status: None,
+            needs_manual_or_paste: false,
+            source_type: cached.source_type,
+            sku: cached.sku.or(url_sku),
+            product_name: cached.product_name,
+            price_vnd: cached.price_vnd,
+            warranty: cached.warranty,
+            message: format!("from cache ({age}s old)"),
+        };
+    }
+    match fetch_product_page(url).await {
+        Ok(page) => {
+            let parsed = parse_html_product(&page, None);
+            let row = ok_row(
+                Some(url.to_string()),
+                SourceType::Http,
+                parsed,
+                url_sku,
+                "read from the product page",
+            );
+            store(&key, &row);
+            row
+        }
+        Err(failure) => failed_row(Some(url.to_string()), failure),
+    }
+}
+
+pub fn parse_content(request: ParseContentRequest) -> Result<ExtractedProduct, String> {
+    if request.content.trim().is_empty() {
+        return Err("content is required".into());
+    }
+    let url_sku = request.url.as_deref().and_then(sku_from_url);
+    let (source_type, parsed) = if HTML_TAG.is_match(&request.content) {
+        (
+            SourceType::PastedHtml,
+            parse_html_product(&request.content, None),
+        )
+    } else {
+        (SourceType::PastedText, parse_text_product(&request.content))
     };
-    match fetch_product_page(&url).await {
-        Ok(page) => from_parsed(
-            PreviewStatus::Fetched,
-            parse_product(&page),
-            Some(url),
-            "read from the product page",
-        ),
-        Err(error) => failed(Some(url), &error),
+    let row = ok_row(
+        request.url.clone(),
+        source_type,
+        parsed,
+        url_sku,
+        "read from pasted content",
+    );
+    if let Some(url) = request.url.as_deref() {
+        store(&normalized_url(url), &row);
     }
+    Ok(row)
 }
 
-fn from_parsed(
-    status: PreviewStatus,
+pub fn import_dom(request: ImportDomRequest) -> Result<ExtractedProduct, String> {
+    if request.html.trim().is_empty() {
+        return Err("html is required".into());
+    }
+    let url_sku = request.url.as_deref().and_then(sku_from_url);
+    let parsed = parse_html_product(&request.html, request.title.as_deref());
+    let row = ok_row(
+        request.url.clone(),
+        SourceType::Extension,
+        parsed,
+        url_sku,
+        "read from the browser tab",
+    );
+    if let Some(url) = request.url.as_deref() {
+        store(&normalized_url(url), &row);
+    }
+    Ok(row)
+}
+
+fn store(key: &str, row: &ExtractedProduct) {
+    cache().insert(
+        key.to_string(),
+        CachedProduct {
+            sku: row.sku.clone(),
+            product_name: row.product_name.clone(),
+            price_vnd: row.price_vnd,
+            warranty: row.warranty.clone(),
+            source_type: row.source_type,
+            fetched_at: now_seconds(),
+        },
+    );
+}
+
+fn ok_row(
+    url: Option<String>,
+    source_type: SourceType,
     parsed: ParsedProduct,
-    product_link: Option<String>,
+    url_sku: Option<String>,
     message: &str,
-) -> ProductPreview {
-    ProductPreview {
-        status,
+) -> ExtractedProduct {
+    ExtractedProduct {
+        url,
+        status: ExtractStatus::Ok,
+        http_status: None,
+        needs_manual_or_paste: false,
+        source_type,
+        sku: parsed.sku.or(url_sku),
         product_name: parsed.product_name,
-        unit_price: parsed.unit_price,
-        quantity: 1,
+        price_vnd: parsed.price_vnd,
         warranty: parsed.warranty,
-        product_link,
         message: message.to_string(),
     }
 }
 
-fn failed(product_link: Option<String>, message: &str) -> ProductPreview {
-    ProductPreview {
-        status: PreviewStatus::Failed,
+fn failed_row(url: Option<String>, failure: FetchFailure) -> ExtractedProduct {
+    ExtractedProduct {
+        url,
+        status: ExtractStatus::Failed,
+        http_status: failure.http_status,
+        needs_manual_or_paste: true,
+        source_type: SourceType::Manual,
+        sku: None,
         product_name: String::new(),
-        unit_price: None,
-        quantity: 1,
+        price_vnd: None,
         warranty: String::new(),
-        product_link,
-        message: message.chars().take(MAX_MESSAGE_CHARS).collect(),
+        message: failure.message.chars().take(MAX_MESSAGE_CHARS).collect(),
     }
 }
 
-pub async fn fetch_product_page(url: &str) -> Result<String, String> {
-    let parsed = Url::parse(url).map_err(|_| "invalid product link".to_string())?;
+async fn fetch_product_page(url: &str) -> Result<String, FetchFailure> {
+    let fail = |http_status: Option<u16>, message: String| FetchFailure {
+        http_status,
+        message,
+    };
+    let parsed = Url::parse(url).map_err(|_| fail(None, "invalid product link".into()))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err("only http and https links are supported".into());
+        return Err(fail(None, "only http and https links are supported".into()));
     }
     if !parsed.username().is_empty() || parsed.password().is_some() {
-        return Err("links with credentials are not supported".into());
+        return Err(fail(
+            None,
+            "links with credentials are not supported".into(),
+        ));
     }
     let host = parsed
         .host_str()
-        .ok_or("product link needs a host")?
+        .ok_or_else(|| fail(None, "product link needs a host".into()))?
         .to_string();
     let port = parsed
         .port_or_known_default()
-        .ok_or("product link needs a port")?;
+        .ok_or_else(|| fail(None, "product link needs a port".into()))?;
     let addresses = tokio::net::lookup_host((host.as_str(), port))
         .await
-        .map_err(|_| format!("cannot resolve {host}"))?
+        .map_err(|_| fail(None, format!("cannot resolve {host}")))?
         .collect::<Vec<_>>();
     if addresses.is_empty() {
-        return Err(format!("cannot resolve {host}"));
+        return Err(fail(None, format!("cannot resolve {host}")));
     }
     if let Some(address) = addresses
         .iter()
         .find(|address| is_blocked_address(address.ip()))
     {
-        return Err(format!("link points to a blocked address {}", address.ip()));
+        return Err(fail(
+            None,
+            format!("link points to a blocked address {}", address.ip()),
+        ));
     }
     let pinned = addresses[0];
     let client = reqwest::Client::builder()
         .timeout(FETCH_TIMEOUT)
-        // No redirects: each hop would need the same address checks.
         .redirect(reqwest::redirect::Policy::none())
         .resolve(&host, pinned)
         .build()
-        .map_err(|_| "cannot build the http client".to_string())?;
+        .map_err(|_| fail(None, "cannot build the http client".into()))?;
     let mut response = client
         .get(parsed)
+        .header(
+            reqwest::header::USER_AGENT,
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+        )
+        .header(
+            reqwest::header::ACCEPT,
+            "text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.8",
+        )
+        .header(reqwest::header::ACCEPT_LANGUAGE, "vi-VN,vi;q=0.9,en;q=0.8")
         .send()
         .await
-        .map_err(|error| format!("fetch failed: {error}"))?;
-    if response.status().is_redirection() {
-        return Err("the link redirects; paste the final URL or the page content".into());
+        .map_err(|error| {
+            let timed_out = error.is_timeout();
+            fail(
+                None,
+                if timed_out {
+                    "the site timed out".to_string()
+                } else {
+                    format!("fetch failed: {error}")
+                },
+            )
+        })?;
+    let status = response.status();
+    if status.is_redirection() {
+        return Err(fail(
+            Some(status.as_u16()),
+            "the link redirects; paste the final URL or the page content".into(),
+        ));
     }
-    if !response.status().is_success() {
-        return Err(format!(
-            "the site answered HTTP {}",
-            response.status().as_u16()
+    if !status.is_success() {
+        return Err(fail(
+            Some(status.as_u16()),
+            format!(
+                "the site answered HTTP {}; paste the page content instead",
+                status.as_u16()
+            ),
         ));
     }
     let content_type = response
@@ -171,25 +372,34 @@ pub async fn fetch_product_page(url: &str) -> Result<String, String> {
         || content_type.starts_with("application/xhtml")
         || content_type.starts_with("text/plain"))
     {
-        return Err(format!("unsupported content type {content_type}"));
+        return Err(fail(
+            Some(status.as_u16()),
+            format!("unsupported content type {content_type}"),
+        ));
     }
     if let Some(length) = response.content_length()
         && length > MAX_BODY_BYTES as u64
     {
-        return Err("page is too large".into());
+        return Err(fail(Some(status.as_u16()), "page is too large".into()));
     }
     let mut body = Vec::new();
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("read failed: {error}"))?
-    {
+    while let Some(chunk) = response.chunk().await.map_err(|error| {
+        fail(
+            None,
+            if error.is_timeout() {
+                "the site timed out".to_string()
+            } else {
+                format!("read failed: {error}")
+            },
+        )
+    })? {
         body.extend_from_slice(&chunk);
         if body.len() > MAX_BODY_BYTES {
-            return Err("page is too large".into());
+            return Err(fail(Some(status.as_u16()), "page is too large".into()));
         }
     }
-    String::from_utf8(body).map_err(|_| "page is not valid UTF-8".to_string())
+    String::from_utf8(body)
+        .map_err(|_| fail(Some(status.as_u16()), "page is not valid UTF-8".into()))
 }
 
 pub fn is_blocked_address(address: IpAddr) -> bool {
@@ -216,53 +426,129 @@ pub fn is_blocked_address(address: IpAddr) -> bool {
     }
 }
 
-pub fn parse_product(content: &str) -> ParsedProduct {
-    if HTML_TAG.is_match(content) {
-        parse_html(content)
-    } else {
-        parse_text(content)
-    }
-}
-
-fn parse_html(html: &str) -> ParsedProduct {
+pub fn parse_html_product(html: &str, title_hint: Option<&str>) -> ParsedProduct {
+    let json = json_ld_product(html);
     let text = strip_tags(html);
-    let mut product = ParsedProduct {
-        product_name: meta_content(html, "og:title")
-            .or_else(|| tag_text(html, "title"))
-            .or_else(|| {
-                text.lines()
-                    .map(str::trim)
-                    .find(|line| !line.is_empty())
-                    .map(str::to_string)
-            })
-            .unwrap_or_default(),
-        unit_price: meta_content(html, "product:price:amount")
-            .or_else(|| meta_content(html, "og:price:amount"))
-            .or_else(|| json_ld_price(html))
-            .and_then(|price| parse_price(&price)),
+    let product_name = json
+        .as_ref()
+        .and_then(|product| product.name.clone())
+        .or_else(|| meta_content(html, "og:title"))
+        .or_else(|| tag_text(html, "title"))
+        .or_else(|| title_hint.map(str::to_string))
+        .or_else(|| {
+            text.lines()
+                .map(str::trim)
+                .find(|line| !line.is_empty())
+                .map(str::to_string)
+        })
+        .unwrap_or_default();
+    let price_vnd = json
+        .as_ref()
+        .and_then(|product| product.price.as_deref())
+        .and_then(parse_price)
+        .or_else(|| {
+            meta_content(html, "product:price:amount")
+                .or_else(|| meta_content(html, "og:price:amount"))
+                .and_then(|price| parse_price(&price))
+        })
+        .or_else(|| find_price(&text));
+    ParsedProduct {
+        sku: json.and_then(|product| product.sku),
+        product_name,
+        price_vnd,
         warranty: find_warranty(&text),
-    };
-    if product.unit_price.is_none() {
-        product.unit_price = find_price(&text);
     }
-    product
 }
 
-fn parse_text(text: &str) -> ParsedProduct {
+pub fn parse_text_product(text: &str) -> ParsedProduct {
     let lines = text
         .lines()
         .map(str::trim)
         .filter(|line| !line.is_empty())
         .collect::<Vec<_>>();
-    let name = lines
+    let product_name = lines
         .iter()
         .find_map(|line| labelled_value(line, &["tên sản phẩm", "sản phẩm", "product name"]))
         .or_else(|| lines.first().map(|line| line.to_string()))
         .unwrap_or_default();
+    let sku = lines
+        .iter()
+        .find_map(|line| labelled_value(line, &["sku", "mã sản phẩm", "model"]))
+        .map(|value| value.to_lowercase())
+        .filter(|value| !value.is_empty());
     ParsedProduct {
-        product_name: name,
-        unit_price: find_price(text),
+        sku,
+        product_name,
+        price_vnd: find_price(text),
         warranty: find_warranty(text),
+    }
+}
+
+#[derive(Clone, Debug, Default)]
+struct JsonProduct {
+    name: Option<String>,
+    sku: Option<String>,
+    price: Option<String>,
+}
+
+fn json_ld_product(html: &str) -> Option<JsonProduct> {
+    for script in JSON_LD.captures_iter(html) {
+        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&script[1])
+            && let Some(product) = find_json_product(&value)
+        {
+            return Some(product);
+        }
+    }
+    None
+}
+
+fn find_json_product(value: &serde_json::Value) -> Option<JsonProduct> {
+    match value {
+        serde_json::Value::Object(map) => {
+            if is_product_type(map.get("@type")) {
+                return Some(JsonProduct {
+                    name: map.get("name").and_then(json_scalar),
+                    sku: map.get("sku").and_then(json_scalar),
+                    price: map
+                        .get("offers")
+                        .and_then(find_offer_price)
+                        .or_else(|| map.get("price").and_then(json_scalar)),
+                });
+            }
+            map.values().find_map(find_json_product)
+        }
+        serde_json::Value::Array(items) => items.iter().find_map(find_json_product),
+        _ => None,
+    }
+}
+
+fn is_product_type(value: Option<&serde_json::Value>) -> bool {
+    match value {
+        Some(serde_json::Value::String(name)) => name == "Product",
+        Some(serde_json::Value::Array(items)) => {
+            items.iter().any(|item| item.as_str() == Some("Product"))
+        }
+        _ => false,
+    }
+}
+
+fn find_offer_price(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Object(map) => map
+            .get("price")
+            .and_then(json_scalar)
+            .or_else(|| map.get("lowPrice").and_then(json_scalar))
+            .or_else(|| map.values().find_map(find_offer_price)),
+        serde_json::Value::Array(items) => items.iter().find_map(find_offer_price),
+        _ => None,
+    }
+}
+
+fn json_scalar(value: &serde_json::Value) -> Option<String> {
+    match value {
+        serde_json::Value::Number(number) => Some(number.to_string()),
+        serde_json::Value::String(text) => Some(text.clone()),
+        _ => None,
     }
 }
 
@@ -302,38 +588,6 @@ fn tag_text(html: &str, tag: &str) -> Option<String> {
     let pattern = Regex::new(&format!(r"(?is)<{tag}\b[^>]*>(.*?)</{tag}>")).ok()?;
     let inner = pattern.captures(html)?.get(1)?.as_str();
     Some(strip_tags(inner).trim().to_string()).filter(|text| !text.is_empty())
-}
-
-fn json_ld_price(html: &str) -> Option<String> {
-    for script in JSON_LD.captures_iter(html) {
-        if let Ok(value) = serde_json::from_str::<serde_json::Value>(&script[1])
-            && let Some(price) = find_json_price(&value)
-        {
-            return Some(price);
-        }
-    }
-    None
-}
-
-fn find_json_price(value: &serde_json::Value) -> Option<String> {
-    match value {
-        serde_json::Value::Object(map) => {
-            if let Some(price) = map.get("price").and_then(json_scalar) {
-                return Some(price);
-            }
-            map.values().find_map(find_json_price)
-        }
-        serde_json::Value::Array(items) => items.iter().find_map(find_json_price),
-        _ => None,
-    }
-}
-
-fn json_scalar(value: &serde_json::Value) -> Option<String> {
-    match value {
-        serde_json::Value::Number(number) => Some(number.to_string()),
-        serde_json::Value::String(text) => Some(text.clone()),
-        _ => None,
-    }
 }
 
 fn strip_tags(html: &str) -> String {
@@ -436,51 +690,69 @@ mod tests {
     use super::*;
 
     #[test]
-    fn parses_open_graph_product_metadata() {
+    fn extracts_sku_from_the_trailing_slug() {
+        assert_eq!(
+            sku_from_url(
+                "https://hacom.vn/tay-cam-choi-game-khong-day-gamesir-g7pro-8k-pc-royal-2-edition-gpgs0034"
+            ),
+            Some("gpgs0034".into())
+        );
+        assert_eq!(
+            sku_from_url("https://example.com/product/SOOF0105?ref=abc"),
+            Some("soof0105".into())
+        );
+        assert_eq!(sku_from_url("https://example.com/"), None);
+        assert_eq!(sku_from_url("not a url"), None);
+    }
+
+    #[test]
+    fn normalizes_urls_for_the_cache_key() {
+        assert_eq!(
+            normalized_url("https://HACOM.vn/product/abc/?ref=1#top"),
+            "https://hacom.vn/product/abc"
+        );
+    }
+
+    #[test]
+    fn parses_json_ld_product_with_offers_price() {
+        let html = r#"
+            <html><head><title>ignored</title>
+            <script type="application/ld+json">
+            {"@context":"https://schema.org","@type":"Product","name":"Tai nghe Gamesir G7 Pro",
+             "sku":"GPGS0034","offers":{"@type":"Offer","price":"1290000","priceCurrency":"VND"}}
+            </script></head><body></body></html>
+        "#;
+        let product = parse_html_product(html, None);
+        assert_eq!(product.product_name, "Tai nghe Gamesir G7 Pro");
+        assert_eq!(product.sku.as_deref(), Some("GPGS0034"));
+        assert_eq!(product.price_vnd, Some(1_290_000));
+    }
+
+    #[test]
+    fn parses_open_graph_metadata_when_json_ld_is_missing() {
         let html = r#"
             <html><head>
-            <title>Fallback title</title>
-            <meta property="og:title" content="Tai nghe Gamesir G7 Pro" />
-            <meta property="product:price:amount" content="1.290.000" />
+            <meta property="og:title" content="Microsoft 365 Business Basic" />
+            <meta property="product:price:amount" content="1.590.000" />
             </head><body><p>Bảo hành: 12 tháng</p></body></html>
         "#;
-        let product = parse_product(html);
-        assert_eq!(product.product_name, "Tai nghe Gamesir G7 Pro");
-        assert_eq!(product.unit_price, Some(1_290_000));
+        let product = parse_html_product(html, None);
+        assert_eq!(product.product_name, "Microsoft 365 Business Basic");
+        assert_eq!(product.price_vnd, Some(1_590_000));
         assert_eq!(product.warranty, "12 tháng");
     }
 
     #[test]
-    fn parses_json_ld_price_when_meta_is_missing() {
-        let html = r#"
-            <html><head><title>M365 Business</title>
-            <script type="application/ld+json">
-            {"@type":"Product","name":"M365 Business","offers":{"@type":"Offer","price":"2500000"}}
-            </script></head><body></body></html>
-        "#;
-        let product = parse_product(html);
-        assert_eq!(product.product_name, "M365 Business");
-        assert_eq!(product.unit_price, Some(2_500_000));
-    }
-
-    #[test]
-    fn parses_pasted_plain_text() {
-        let text = "Phần mềm Microsoft 365 Business Basic\nGiá bán: 1.590.000 đ\nBảo hành: 12 tháng\nMã sản phẩm: SOOF0105";
-        let product = parse_product(text);
+    fn parses_plain_text_price_and_warranty() {
+        let text = "Phần mềm Microsoft 365 Business Basic\nGiá bán: 1.290.000 đ\nBảo hành: 24 tháng\nMã sản phẩm: SOOF0105";
+        let product = parse_text_product(text);
         assert_eq!(
             product.product_name,
             "Phần mềm Microsoft 365 Business Basic"
         );
-        assert_eq!(product.unit_price, Some(1_590_000));
-        assert_eq!(product.warranty, "12 tháng");
-    }
-
-    #[test]
-    fn reads_labelled_product_name() {
-        let text = "Trang sản phẩm\nTên sản phẩm: Windows 11 Pro\nGiá: 3.200.000";
-        let product = parse_product(text);
-        assert_eq!(product.product_name, "Windows 11 Pro");
-        assert_eq!(product.unit_price, Some(3_200_000));
+        assert_eq!(product.sku.as_deref(), Some("soof0105"));
+        assert_eq!(product.price_vnd, Some(1_290_000));
+        assert_eq!(product.warranty, "24 tháng");
     }
 
     #[test]
@@ -489,6 +761,30 @@ mod tests {
         assert_eq!(parse_price("1,234,000"), Some(1_234_000));
         assert_eq!(parse_price("1234000"), Some(1_234_000));
         assert_eq!(parse_price("abc"), None);
+    }
+
+    #[test]
+    fn contact_for_price_stays_null() {
+        let text = "Windows 11 Pro\nGiá: Liên hệ\nBảo hành: 12 tháng";
+        let product = parse_text_product(text);
+        assert_eq!(product.price_vnd, None);
+    }
+
+    #[test]
+    fn http_403_maps_to_the_fallback_schema() {
+        let row = failed_row(
+            Some("https://hacom.vn/example".into()),
+            FetchFailure {
+                http_status: Some(403),
+                message: "the site answered HTTP 403; paste the page content instead".into(),
+            },
+        );
+        assert_eq!(row.status, ExtractStatus::Failed);
+        assert_eq!(row.http_status, Some(403));
+        assert!(row.needs_manual_or_paste);
+        assert_eq!(row.source_type, SourceType::Manual);
+        assert_eq!(row.url.as_deref(), Some("https://hacom.vn/example"));
+        assert!(row.product_name.is_empty());
     }
 
     #[test]
@@ -513,44 +809,42 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn previews_pasted_content_without_network() {
-        let previews = preview_entries(vec![PreviewEntry {
-            url: Some("https://hacom.vn/example".into()),
-            content: Some("Sản phẩm: Windows 11 Home\nGiá: 2.990.000\nBảo hành: 12 tháng".into()),
-        }])
-        .await
-        .expect("pasted content should parse");
-        assert_eq!(previews.len(), 1);
-        assert_eq!(previews[0].status, PreviewStatus::Pasted);
-        assert_eq!(previews[0].product_name, "Windows 11 Home");
-        assert_eq!(previews[0].unit_price, Some(2_990_000));
-        assert_eq!(previews[0].quantity, 1);
-        assert_eq!(
-            previews[0].product_link.as_deref(),
-            Some("https://hacom.vn/example")
-        );
-    }
-
-    #[tokio::test]
     async fn rejects_blocked_links_without_network() {
-        let previews = preview_entries(vec![PreviewEntry {
-            url: Some("http://169.254.169.254/latest/meta-data".into()),
-            content: None,
-        }])
+        let rows = extract_from_urls(ExtractRequest {
+            urls: vec!["http://169.254.169.254/latest/meta-data".into()],
+            force_refresh: true,
+        })
         .await
         .expect("a blocked link is a row, not an error");
-        assert_eq!(previews[0].status, PreviewStatus::Failed);
-        assert!(previews[0].message.contains("blocked address"));
+        assert_eq!(rows[0].status, ExtractStatus::Failed);
+        assert!(rows[0].message.contains("blocked address"));
+        assert!(rows[0].needs_manual_or_paste);
     }
 
     #[tokio::test]
     async fn caps_batch_size() {
-        let entries = (0..=MAX_ENTRIES)
-            .map(|_| PreviewEntry {
-                url: None,
-                content: Some("x".into()),
-            })
-            .collect();
-        assert!(preview_entries(entries).await.is_err());
+        let request = ExtractRequest {
+            urls: (0..=MAX_ENTRIES)
+                .map(|_| "https://example.com/x".into())
+                .collect(),
+            force_refresh: false,
+        };
+        assert!(extract_from_urls(request).await.is_err());
+    }
+
+    #[test]
+    fn pastes_are_cached_by_normalized_url() {
+        let request = ParseContentRequest {
+            url: Some("https://cache-test.example/product/ABC/?x=1".into()),
+            content: "Sản phẩm: Cache Test\nGiá: 1.000.000\nBảo hành: 12 tháng".into(),
+        };
+        let row = parse_content(request.clone()).expect("pasted content should parse");
+        assert_eq!(row.source_type, SourceType::PastedText);
+        let cached = cache()
+            .get(&normalized_url(request.url.as_deref().unwrap()))
+            .cloned()
+            .expect("parsed content should be cached");
+        assert_eq!(cached.product_name, "Cache Test");
+        assert_eq!(cached.price_vnd, Some(1_000_000));
     }
 }

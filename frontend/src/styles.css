@@ -443,6 +443,46 @@ button.small {
   white-space: nowrap;
 }
 
+.price-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.source-badge {
+  flex: none;
+  padding: 1px 6px;
+  background: var(--paper-deep);
+  border: 1px solid var(--ink);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sku-line {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.format-indicator {
+  color: var(--ink-soft);
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+}
+
+.paste-actions button {
+  margin-top: 0;
+}
+
 .field-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));

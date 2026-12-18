@@ -16,13 +16,18 @@ export type DocumentFile = {
   pdf_url: string | null
 }
 
-export type ProductPreview = {
-  status: 'fetched' | 'pasted' | 'failed'
+export type SourceType = 'http' | 'pasted_html' | 'pasted_text' | 'extension' | 'manual'
+
+export type ExtractedProduct = {
+  url: string | null
+  status: 'ok' | 'failed'
+  http_status: number | null
+  needs_manual_or_paste: boolean
+  source_type: SourceType
+  sku: string | null
   product_name: string
-  unit_price: number | null
-  quantity: number
+  price_vnd: number | null
   warranty: string
-  product_link: string | null
   message: string
 }
 
