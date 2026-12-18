@@ -163,6 +163,27 @@ main {
   font-size: 1.6rem;
 }
 
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.panel-head .panel-title {
+  margin: 0;
+}
+
+.line-product {
+  display: grid;
+  gap: 6px;
+}
+
+.line-product input:first-child {
+  font-weight: 600;
+}
+
 .need-form {
   display: grid;
   gap: 14px;

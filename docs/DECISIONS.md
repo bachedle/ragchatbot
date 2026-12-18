@@ -80,3 +80,6 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-16 | Quote validity: `Có giá trị đến` in `BG.xlsx` now renders the creation date (`<NGAY>/<THANG>/<NAM>`, same as `Ngày báo giá`), superseding the blank field. Catalog stays `data/win-office.xlsx` (reference-only) with no external price-list pricing.
   Rationale: user confirmed the validity equals the quote creation date; no separate expiration rule was invented.
+
+- 2026-12-18 | Quote lines carry an optional `product_link`, editable in the Quote window with an "Add line" action so Find is not required. Links must start with `http://` or `https://`. The link stays in the quote payload and is not rendered into the document templates, which have no link field.
+  Rationale: user asked for the field in the quote line. No template field was invented.

@@ -121,6 +121,7 @@ async fn render_documents(
     let job = new_job_id();
     let output_dir = documents_root().join(&job);
     let template_dir = PathBuf::from("sample/templates");
+    request.quote.validate()?;
     let mut fields = request.fields;
     fields.extend(request.quote.insert_fields());
     let lines = request.quote.to_dong_bao_gia();
@@ -320,6 +321,7 @@ mod tests {
             },
             lines: vec![quote::QuoteLine {
                 product_name: "Microsoft 365 Business Basic".into(),
+                product_link: Some("https://example.com/m365-basic".into()),
                 quantity: 2,
                 unit_price: 8_000_000,
                 discount_percent: Some(10),

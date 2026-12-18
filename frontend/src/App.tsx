@@ -22,6 +22,7 @@ export default function App() {
         ...current,
         {
           product_name: product.product_name,
+          product_link: null,
           quantity: 1,
           unit_price: 0,
           discount_percent: null,

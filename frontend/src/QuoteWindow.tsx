@@ -73,6 +73,20 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
     onChangeLines(lines.filter((_, position) => position !== index))
   }
 
+  function addLine() {
+    onChangeLines([
+      ...lines,
+      {
+        product_name: '',
+        product_link: null,
+        quantity: 1,
+        unit_price: 0,
+        discount_percent: null,
+        warranty: null,
+      },
+    ])
+  }
+
   function updateField<K extends keyof DocumentFields>(key: K, value: DocumentFields[K]) {
     setFields((current) => ({ ...current, [key]: value }))
   }
@@ -110,9 +124,14 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
   return (
     <div className="panel-stack">
       <WobblyBox className="panel">
-        <h2 className="panel-title">Quote lines</h2>
+        <div className="panel-head">
+          <h2 className="panel-title">Quote lines</h2>
+          <button type="button" className="ghost" onClick={addLine}>
+            Add line
+          </button>
+        </div>
         {lines.length === 0 ? (
-          <p className="empty">No lines yet. Add a product from the Find tab.</p>
+          <p className="empty">Add a line here or pick a product in the Find tab.</p>
         ) : (
           <table className="lines">
             <thead>
@@ -129,9 +148,26 @@ export function QuoteWindow({ lines, onChangeLines }: Props) {
             </thead>
             <tbody>
               {lines.map((line, index) => (
-                <tr key={`${line.product_name}-${index}`}>
+                <tr key={index}>
                   <td data-label="Product">
-                    <span className="line-name">{line.product_name}</span>
+                    <div className="line-product">
+                      <input
+                        aria-label={`Product name for line ${index + 1}`}
+                        value={line.product_name}
+                        placeholder="Product name"
+                        onChange={(event) =>
+                          updateLine(index, { product_name: event.target.value })
+                        }
+                      />
+                      <input
+                        aria-label={`Product link for line ${index + 1}`}
+                        value={line.product_link ?? ''}
+                        placeholder="Product link"
+                        onChange={(event) =>
+                          updateLine(index, { product_link: event.target.value || null })
+                        }
+                      />
+                    </div>
                   </td>
                   <td data-label="Qty">
                     <input

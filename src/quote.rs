@@ -23,6 +23,7 @@ pub struct Customer {
 #[derive(Clone, Debug, Deserialize)]
 pub struct QuoteLine {
     pub product_name: String,
+    pub product_link: Option<String>,
     pub quantity: u32,
     pub unit_price: u64,
     pub discount_percent: Option<u8>,
@@ -52,6 +53,20 @@ impl QuoteLine {
 }
 
 impl Quote {
+    pub fn validate(&self) -> Result<(), String> {
+        for line in &self.lines {
+            if let Some(link) = line.product_link.as_deref().map(str::trim)
+                && !link.is_empty()
+                && !(link.starts_with("http://") || link.starts_with("https://"))
+            {
+                return Err(format!(
+                    "product link must start with http:// or https://: {link}"
+                ));
+            }
+        }
+        Ok(())
+    }
+
     pub fn totals(&self) -> QuoteTotals {
         let subtotal = self.lines.iter().map(QuoteLine::subtotal).sum();
         let discount = self.lines.iter().map(QuoteLine::discount).sum();
@@ -121,6 +136,7 @@ mod tests {
     fn line(quantity: u32, unit_price: u64, discount_percent: Option<u8>) -> QuoteLine {
         QuoteLine {
             product_name: "Microsoft 365 Business Basic".into(),
+            product_link: None,
             quantity,
             unit_price,
             discount_percent,
@@ -207,6 +223,27 @@ mod tests {
         );
         assert_eq!(fields.get("TONGGIA_QUANT").unwrap(), "1.800.000");
         assert!(!fields.contains_key("NGUOINHAN_KHACH"));
+    }
+
+    #[test]
+    fn line_accepts_optional_product_link() -> Result<(), serde_json::Error> {
+        let line: QuoteLine = serde_json::from_str(
+            r#"{"product_name":"X","quantity":1,"unit_price":1000,"product_link":"https://example.com/x"}"#,
+        )?;
+        assert_eq!(line.product_link.as_deref(), Some("https://example.com/x"));
+        assert_eq!(line.total(), 1000);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_non_http_product_links() {
+        let mut sample = quote(vec![line(1, 1000, None)]);
+        sample.lines[0].product_link = Some("javascript:alert(1)".into());
+        assert!(sample.validate().is_err());
+        sample.lines[0].product_link = Some("https://example.com/x".into());
+        assert!(sample.validate().is_ok());
+        sample.lines[0].product_link = None;
+        assert!(sample.validate().is_ok());
     }
 
     #[test]

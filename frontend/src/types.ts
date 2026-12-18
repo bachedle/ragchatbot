@@ -18,6 +18,7 @@ export type DocumentFile = {
 
 export type QuoteLine = {
   product_name: string
+  product_link: string | null
   quantity: number
   unit_price: number
   discount_percent: number | null
