@@ -163,6 +163,27 @@ main {
   font-size: 1.6rem;
 }
 
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.panel-head .panel-title {
+  margin: 0;
+}
+
+.line-product {
+  display: grid;
+  gap: 6px;
+}
+
+.line-product input:first-child {
+  font-weight: 600;
+}
+
 .need-form {
   display: grid;
   gap: 14px;
@@ -339,6 +360,127 @@ button.small {
   font-family: var(--font-heading);
   font-size: 1.2rem;
   text-align: right;
+}
+
+.row-actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.preview-table {
+  margin-top: 18px;
+}
+
+.preview-table td {
+  vertical-align: top;
+}
+
+.preview-table tr.is-dropped {
+  opacity: 0.5;
+}
+
+.preview-table input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  accent-color: var(--ink-blue);
+}
+
+.status {
+  display: inline-block;
+  margin: 4px 6px 0 0;
+  padding: 0 6px;
+  border: 1px solid var(--ink);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.status-fetched {
+  background: #dcebda;
+}
+
+.status-pasted {
+  background: var(--highlighter);
+}
+
+.status-failed {
+  background: #f3d6d6;
+}
+
+.status-message {
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.paste-fallback {
+  margin-top: 8px;
+}
+
+.paste-fallback summary {
+  color: var(--ink-blue);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.paste-fallback textarea {
+  margin-top: 6px;
+}
+
+.paste-fallback button {
+  margin-top: 6px;
+}
+
+.link-ellipsis {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.price-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.source-badge {
+  flex: none;
+  padding: 1px 6px;
+  background: var(--paper-deep);
+  border: 1px solid var(--ink);
+  font-size: 0.72rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sku-line {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-soft);
+  font-size: 0.78rem;
+}
+
+.paste-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.format-indicator {
+  color: var(--ink-soft);
+  font-family: var(--font-heading);
+  font-size: 0.95rem;
+}
+
+.paste-actions button {
+  margin-top: 0;
 }
 
 .field-grid {

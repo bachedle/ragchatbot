@@ -80,3 +80,12 @@ Format: `YYYY-MM-DD | decision | rationale`. Max 3 lines per entry.
 
 - 2026-12-16 | Quote validity: `Có giá trị đến` in `BG.xlsx` now renders the creation date (`<NGAY>/<THANG>/<NAM>`, same as `Ngày báo giá`), superseding the blank field. Catalog stays `data/win-office.xlsx` (reference-only) with no external price-list pricing.
   Rationale: user confirmed the validity equals the quote creation date; no separate expiration rule was invented.
+
+- 2026-12-18 | Quote lines carry an optional `product_link`, editable in the Quote window with an "Add line" action so Find is not required. Links must start with `http://` or `https://`. The link stays in the quote payload and is not rendered into the document templates, which have no link field.
+  Rationale: user asked for the field in the quote line. No template field was invented.
+
+- 2026-12-18 | Product-link preview: `POST /api/product_preview` fetches http(s) links with SSRF guards (block private, loopback, link-local and mapped IPv6, pin DNS, no redirects, 10s timeout, 2 MB cap) and parses OG meta, JSON-LD price or pasted text. Rows are editable (name, price, qty default 1, warranty, link); Confirm All appends quote lines. No SKU/OS fields, no cache.
+  Rationale: hacom.vn answers 403 through Cloudflare, so pasted content is the fallback. Price is prefilled but confirmed by the user. BG fields are not invented.
+
+- 2026-12-18 | Product extraction: three endpoints (`extract-from-urls`, `parse-content`, `import-dom`), JSON-LD Product/offers then OG then DOM/text fallbacks, SKU from the URL slug, CORS limited to localhost, 127.0.0.1 and chrome-extension. Cache is in-memory (`BTreeMap` + `Mutex`) with `force_refresh`, not SQLite.
+  Rationale: the repo is PostgreSQL-only with no schema or migrations, so SQLite would reverse a recorded decision and the cache is an optimization. No LLM sees raw HTML; BG gets no SKU/OS field.

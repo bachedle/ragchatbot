@@ -1,5 +1,6 @@
 mod documents;
 mod find_product;
+mod product_link;
 mod quote;
 
 use std::{
@@ -15,7 +16,7 @@ use std::{
 use axum::{
     Json, Router,
     extract::{Path, State},
-    http::{HeaderMap, HeaderValue, StatusCode, header},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -23,9 +24,16 @@ use serde::{Deserialize, Serialize};
 
 use documents::{SharedInsertFields, render_document_pack, render_previews_and_optional_pdfs};
 use find_product::{LexicalProvider, ModelProvider, ProductMatch, find_products};
+use product_link::{
+    ExtractRequest, ExtractedProduct, ImportDomRequest, ParseContentRequest, extract_from_urls,
+    import_dom, parse_content,
+};
 use quote::Quote;
 use sqlx::postgres::PgPoolOptions;
-use tower_http::services::ServeDir;
+use tower_http::{
+    cors::{AllowOrigin, Any, CorsLayer},
+    services::ServeDir,
+};
 
 type AppError = Box<dyn std::error::Error + Send + Sync>;
 type AppResult<T> = Result<T, AppError>;
@@ -121,6 +129,7 @@ async fn render_documents(
     let job = new_job_id();
     let output_dir = documents_root().join(&job);
     let template_dir = PathBuf::from("sample/templates");
+    request.quote.validate()?;
     let mut fields = request.fields;
     fields.extend(request.quote.insert_fields());
     let lines = request.quote.to_dong_bao_gia();
@@ -224,12 +233,48 @@ async fn search_products(
         .map_err(|error| error.to_string())
 }
 
+async fn extract_products(
+    Json(request): Json<ExtractRequest>,
+) -> Result<Json<Vec<ExtractedProduct>>, String> {
+    extract_from_urls(request).await.map(Json)
+}
+
+async fn parse_pasted_content(
+    Json(request): Json<ParseContentRequest>,
+) -> Result<Json<ExtractedProduct>, String> {
+    parse_content(request).map(Json)
+}
+
+async fn import_tab(
+    Json(request): Json<ImportDomRequest>,
+) -> Result<Json<ExtractedProduct>, String> {
+    import_dom(request).map(Json)
+}
+
+fn extension_cors() -> CorsLayer {
+    CorsLayer::new()
+        .allow_methods([Method::POST])
+        .allow_headers(Any)
+        .allow_origin(AllowOrigin::predicate(|origin, _| {
+            let origin = origin.to_str().unwrap_or_default();
+            origin.starts_with("chrome-extension://")
+                || origin.starts_with("http://localhost:")
+                || origin.starts_with("http://127.0.0.1:")
+        }))
+}
+
 fn app(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
         .route("/api/documents", post(render_documents))
         .route("/api/documents/{job}/{file}", get(get_document))
         .route("/api/find_product", post(search_products))
+        .route("/api/products/extract-from-urls", post(extract_products))
+        .route("/api/products/parse-content", post(parse_pasted_content))
+        .route(
+            "/api/products/import-dom",
+            post(import_tab).layer(extension_cors()),
+        )
         .with_state(state)
         .fallback_service(ServeDir::new("frontend/dist"))
 }
@@ -320,6 +365,7 @@ mod tests {
             },
             lines: vec![quote::QuoteLine {
                 product_name: "Microsoft 365 Business Basic".into(),
+                product_link: Some("https://example.com/m365-basic".into()),
                 quantity: 2,
                 unit_price: 8_000_000,
                 discount_percent: Some(10),

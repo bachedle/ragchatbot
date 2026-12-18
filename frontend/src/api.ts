@@ -1,4 +1,9 @@
-import type { DocumentFile, ProductMatch, Quote } from './types'
+import type {
+  DocumentFile,
+  ExtractedProduct,
+  ProductMatch,
+  Quote,
+} from './types'
 
 async function request<T>(url: string, body: unknown): Promise<T> {
   const response = await fetch(url, {
@@ -24,4 +29,26 @@ export type DocumentRequest = {
 
 export function renderDocuments(payload: DocumentRequest): Promise<DocumentFile[]> {
   return request<DocumentFile[]>('/api/documents', payload)
+}
+
+export type PreviewEntry = {
+  url?: string
+  content?: string
+}
+
+export function extractFromUrls(
+  urls: string[],
+  forceRefresh = false,
+): Promise<ExtractedProduct[]> {
+  return request<ExtractedProduct[]>('/api/products/extract-from-urls', {
+    urls,
+    force_refresh: forceRefresh,
+  })
+}
+
+export function parseContent(
+  url: string | null,
+  content: string,
+): Promise<ExtractedProduct> {
+  return request<ExtractedProduct>('/api/products/parse-content', { url, content })
 }

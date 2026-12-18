@@ -16,8 +16,24 @@ export type DocumentFile = {
   pdf_url: string | null
 }
 
+export type SourceType = 'http' | 'pasted_html' | 'pasted_text' | 'extension' | 'manual'
+
+export type ExtractedProduct = {
+  url: string | null
+  status: 'ok' | 'failed'
+  http_status: number | null
+  needs_manual_or_paste: boolean
+  source_type: SourceType
+  sku: string | null
+  product_name: string
+  price_vnd: number | null
+  warranty: string
+  message: string
+}
+
 export type QuoteLine = {
   product_name: string
+  product_link: string | null
   quantity: number
   unit_price: number
   discount_percent: number | null
