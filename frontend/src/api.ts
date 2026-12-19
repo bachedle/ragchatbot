@@ -5,8 +5,14 @@ import type {
   Quote,
 } from './types'
 
+// Empty in local dev (Vite proxies /api to the backend); set to the backend
+// URL (e.g. https://ragchatbot.onrender.com) in the deployed frontend.
+const apiBase = import.meta.env.VITE_API_BASE_URL ?? ''
+
+const apiUrl = (path: string) => `${apiBase}${path}`
+
 async function request<T>(url: string, body: unknown): Promise<T> {
-  const response = await fetch(url, {
+  const response = await fetch(apiUrl(url), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -27,8 +33,15 @@ export type DocumentRequest = {
   include_pdf: boolean
 }
 
-export function renderDocuments(payload: DocumentRequest): Promise<DocumentFile[]> {
-  return request<DocumentFile[]>('/api/documents', payload)
+export async function renderDocuments(payload: DocumentRequest): Promise<DocumentFile[]> {
+  // The backend returns relative file paths; make them absolute so previews
+  // and downloads also work when the frontend is hosted on another origin.
+  const files = await request<DocumentFile[]>('/api/documents', payload)
+  return files.map((file) => ({
+    ...file,
+    url: apiUrl(file.url),
+    pdf_url: file.pdf_url && apiUrl(file.pdf_url),
+  }))
 }
 
 export type PreviewEntry = {
@@ -41,7 +54,7 @@ export async function lookupInventory(
   token?: string,
 ): Promise<InventoryLookup> {
   const response = await fetch(
-    `/api/inventory/lookup?sku=${encodeURIComponent(sku)}`,
+    apiUrl(`/api/inventory/lookup?sku=${encodeURIComponent(sku)}`),
     token ? { headers: { authorization: `Bearer ${token}` } } : undefined,
   )
   if (!response.ok) {

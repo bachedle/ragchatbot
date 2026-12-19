@@ -1,3 +1,10 @@
+/* Layout of this file, in order: tokens, base, page layout, ribbon, panels,
+   form controls, find window, quote table, inventory, product-link previews,
+   quote fields, document previews, sticky bar, utilities, responsive rules.
+   Rule order matters in CSS, so add new rules inside the matching section
+   instead of appending at the end. */
+
+/* === Design tokens === */
 :root {
   --paper: #fdfbf7;
   --paper-deep: #f4eedd;
@@ -13,6 +20,7 @@
   --shadow-soft: 0 6px 14px rgba(45, 45, 45, 0.16);
 }
 
+/* === Base === */
 * {
   box-sizing: border-box;
 }
@@ -53,12 +61,14 @@ a {
   color: var(--ink-blue);
 }
 
+/* === Page layout === */
 .app {
   max-width: 1180px;
   margin: 0 auto;
   padding: 28px 20px 110px;
 }
 
+/* === Masthead === */
 .masthead h1 {
   margin: 0;
   font-size: clamp(2.2rem, 5vw, 3.1rem);
@@ -77,6 +87,7 @@ a {
   color: var(--ink-soft);
 }
 
+/* === Ribbon tabs === */
 .ribbon {
   position: sticky;
   top: 0;
@@ -138,6 +149,7 @@ a {
   vertical-align: 2px;
 }
 
+/* === Main content === */
 main {
   padding-top: 22px;
 }
@@ -147,6 +159,7 @@ main {
   gap: 26px;
 }
 
+/* === Panels and cards === */
 .wobbly {
   padding: 20px 22px;
   background: var(--card);
@@ -194,6 +207,7 @@ main {
   width: 100%;
 }
 
+/* === Form controls === */
 .field {
   display: grid;
   gap: 5px;
@@ -268,6 +282,7 @@ button.small {
   font-size: 0.95rem;
 }
 
+/* === Find window: product results === */
 .product-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
@@ -324,6 +339,7 @@ button.small {
   font-size: 0.9rem;
 }
 
+/* === Quote table === */
 .lines {
   width: 100%;
   border-collapse: collapse;
@@ -371,6 +387,7 @@ button.small {
   margin-top: 14px;
 }
 
+/* === Inventory lookup === */
 .inventory-panel {
   display: grid;
   gap: 16px;
@@ -400,12 +417,14 @@ button.small {
   margin: 0 0 8px;
 }
 
+/* Responsive: inventory stacks on narrow screens */
 @media (max-width: 600px) {
   .inventory-actions {
     grid-template-columns: 1fr;
   }
 }
 
+/* === Product-link previews and paste fallback === */
 .preview-table {
   margin-top: 18px;
 }
@@ -512,6 +531,7 @@ button.small {
   margin-top: 0;
 }
 
+/* === Quote fields and document options === */
 .field-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
@@ -534,6 +554,7 @@ button.small {
   accent-color: var(--ink-blue);
 }
 
+/* === Document previews === */
 .previews {
   margin-top: 6px;
   scroll-margin-top: 92px;
@@ -585,6 +606,7 @@ button.small {
   font-weight: 600;
 }
 
+/* === Sticky total bar === */
 .sticky-strip {
   position: fixed;
   inset-inline: 0;
@@ -601,6 +623,7 @@ button.small {
   font-size: 1.2rem;
 }
 
+/* === Utilities === */
 .sr-only {
   position: absolute;
   width: 1px;
@@ -613,6 +636,7 @@ button.small {
   border: 0;
 }
 
+/* === Responsive: phones === */
 @media (max-width: 767px) {
   .app {
     padding: 20px 14px 96px;
@@ -689,6 +713,7 @@ button.small {
   }
 }
 
+/* === Respect reduced motion === */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

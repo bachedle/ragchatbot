@@ -282,15 +282,25 @@ async fn lookup_inventory_sku(
         .map(Json)
 }
 
-fn extension_cors() -> CorsLayer {
+// Only the deployed frontend (FRONTEND_ORIGIN), local dev and the browser
+// extension may call the API from a browser.
+fn origin_allowed(origin: &str, frontend_origin: Option<&str>) -> bool {
+    origin.starts_with("chrome-extension://")
+        || origin.starts_with("http://localhost:")
+        || origin.starts_with("http://127.0.0.1:")
+        || frontend_origin == Some(origin)
+}
+
+fn app_cors() -> CorsLayer {
+    let frontend_origin = std::env::var("FRONTEND_ORIGIN").ok();
     CorsLayer::new()
-        .allow_methods([Method::POST])
+        .allow_methods([Method::GET, Method::POST])
         .allow_headers(Any)
-        .allow_origin(AllowOrigin::predicate(|origin, _| {
-            let origin = origin.to_str().unwrap_or_default();
-            origin.starts_with("chrome-extension://")
-                || origin.starts_with("http://localhost:")
-                || origin.starts_with("http://127.0.0.1:")
+        .allow_origin(AllowOrigin::predicate(move |origin, _| {
+            origin_allowed(
+                origin.to_str().unwrap_or_default(),
+                frontend_origin.as_deref(),
+            )
         }))
 }
 
@@ -303,11 +313,9 @@ fn app(state: AppState) -> Router {
         .route("/api/products/extract-from-urls", post(extract_products))
         .route("/api/products/parse-content", post(parse_pasted_content))
         .route("/api/inventory/lookup", get(lookup_inventory_sku))
-        .route(
-            "/api/products/import-dom",
-            post(import_tab).layer(extension_cors()),
-        )
+        .route("/api/products/import-dom", post(import_tab))
         .layer(DefaultBodyLimit::max(8 * 1024 * 1024))
+        .layer(app_cors())
         .with_state(state)
         .fallback_service(ServeDir::new("frontend/dist"))
 }
@@ -397,6 +405,21 @@ mod tests {
         };
         assert!(error.to_string().contains("prepaid credit"));
         assert!(provider_from_name("other").is_err());
+    }
+
+    #[test]
+    fn cors_allows_local_dev_extension_and_configured_frontend_only() {
+        assert!(origin_allowed("http://localhost:5173", None));
+        assert!(origin_allowed("chrome-extension://abc", None));
+        assert!(origin_allowed(
+            "https://quote.vercel.app",
+            Some("https://quote.vercel.app")
+        ));
+        assert!(!origin_allowed(
+            "https://evil.vercel.app",
+            Some("https://quote.vercel.app")
+        ));
+        assert!(!origin_allowed("https://quote.vercel.app", None));
     }
 
     fn test_fields() -> SharedInsertFields {
